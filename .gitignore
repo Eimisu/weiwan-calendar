@@ -1,0 +1,12 @@
+/target/
+/dist/
+/.local/
+AI_HANDOFF.md
+.DS_Store
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore

@@ -1,0 +1,66 @@
+[package]
+name = "weiwan-calendar"
+version = "0.1.3"
+edition = "2021"
+default-run = "weiwan-calendar"
+build = "build.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "weiwan-calendar"
+path = "src/main.rs"
+
+[[bin]]
+name = "preview"
+path = "src/preview.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "std", "renderer-software"] }
+
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "std", "renderer-software", "backend-android-activity-06"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "std", "renderer-software", "backend-winit"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[package.metadata.android]
+package = "cn.weiwan.calendar"
+build_targets = ["aarch64-linux-android"]
+use_aapt2 = true
+# skia-bindings links libc++_static and c++abi into the single cdylib.
+include_cplusplus_shared = false
+resources = "android-res/res"
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 34
+
+[package.metadata.android.application]
+label = "未完日历"
+icon = "@mipmap/ic_launcher"
+theme = "@android:style/Theme.DeviceDefault.NoActionBar"
+
+[[package.metadata.android.application.activity]]
+name = "android.app.NativeActivity"
+config_changes = "orientation|screenSize|keyboardHidden"
+orientation = "unspecified"
+exported = true
+
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.lib_name"
+value = "weiwan_calendar"
+
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER"]
+
+[build-dependencies]
+slint-build = "=1.19.1"

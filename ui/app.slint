@@ -1,0 +1,288 @@
+export struct DayCell { day: int, in-month: bool, selected: bool, today: bool, solar-term: string }
+export struct Lens { x: float, y: float, w: float, h: float, radius: float, vw: float, vh: float, wide: bool, control: bool }
+component Label inherits Text {
+    color: white;
+    // Resolve through Android's sans-serif alias so OEM fonts such as MiSans
+    // and ColorOS Sans follow the device's active system font configuration.
+    font-family: "sans-serif";
+    vertical-alignment: center;
+    font-size: 16px;
+}
+component Light inherits Rectangle {
+    in property <bool> active;
+    in property <length> cx;
+    in property <length> cy;
+    clip: true;
+    opacity: active ? 1 : 0;
+    animate opacity {duration: 140ms;}
+    Rectangle {
+        width: 130px; height: 130px; x: root.cx - 65px; y: root.cy - 65px;
+        background: @radial-gradient(circle, #ffffff50, #ffffff00);
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "未完日历";
+    default-font-family: "sans-serif";
+    preferred-width: 396px; preferred-height: 880px;
+    min-width: 300px; min-height: 300px;
+    background: #142746;
+    in property <int> year;
+    in property <int> month;
+    in property <[DayCell]> days;
+    in property <string> selected-date;
+    in property <string> focus-term;
+    in property <string> term-time;
+    in property <string> month-symbol;
+    in property <string> month-note;
+    in property <image> month-art;
+    in-out property <bool> show-cover: false;
+    callback change-month(int);
+    callback select-day(int);
+    callback go-today();
+    callback jump-term();
+    callback open-calendar();
+    pure callback glass(Lens) -> image;
+    property <bool> wide: self.width > self.height && self.width >= 660px;
+    property <bool> big: Math.min(self.width,self.height) >= 600px;
+    property <bool> short: self.height < 540px;
+    property <length> gap: big ? 26px : (short ? 10px : 18px);
+    property <length> usable-width: self.width - self.safe-area-insets.left - self.safe-area-insets.right;
+    property <length> span: Math.min(usable-width - gap * 2, wide ? 1340px : (big ? 820px : 500px));
+    property <length> mx: self.safe-area-insets.left + (usable-width - span) / 2;
+    property <length> top: Math.max(self.safe-area-insets.top + 4px, short ? 6px : Math.min(self.height * 0.046,56px));
+    property <length> bottom: Math.max(self.safe-area-insets.bottom + 10px, short ? 10px : Math.min(self.height * 0.064,74px));
+    property <length> head: short ? top + 52px : Math.max(top + 114px, Math.min(244px, self.height * (wide ? 0.22 : 0.238)));
+    property <length> info-h: Math.min(big ? 220px : 152px, self.height * 0.185);
+    property <length> face: big ? 24px : (short ? 14px : 18px);
+    pure function pane(x:length, y:length, w:length, h:length, r:length, b:bool) -> image {
+        return root.glass({x:x/1px, y:y/1px, w:w/1px, h:h/1px, radius:r/1px,
+            vw:root.width/1px, vh:root.height/1px, wide:root.wide, control:b});
+    }
+    Image {
+        x: 0; y: 0; width: 100%; height: 100%; image-fit: ImageFit.cover;
+        source: root.wide ? @image-url("wide.jpg") : @image-url("dusk.jpg");
+    }
+    if !root.short : Rectangle {
+        x: root.mx + 6px; y: root.top; height: 48px; width: 166px;
+        Image { x: 0; y: (parent.height - self.height)/2; width: root.big ? 36px : 29px; height: self.width; source: @image-url("mark.svg"); }
+        Label { x: root.big ? 48px : 39px; text: "未完日历"; font-size: root.big ? 23px : 19px; font-weight: 600; }
+    }
+    today := Rectangle {
+        x: root.mx + root.span - self.width; y: root.top;
+        width: root.big ? 96px : 78px; height: 48px;
+        Image { x: 0; y: 2px; width: 100%; height: 44px; image-fit: fill;
+            source: root.pane(parent.x,parent.y + 2px,self.width,self.height,22px,true); }
+        Label { text: "今天"; font-weight: 600; horizontal-alignment: center; }
+        Light { active: home.pressed; cx: home.mouse-x; cy: home.mouse-y; border-radius: 24px; }
+        home := TouchArea { clicked => { root.go-today(); } }
+    }
+    heading := Rectangle {
+        x: root.mx + 6px; width: 190px;
+        height: root.short ? 48px : (root.big ? 84px : 62px);
+        y: root.short ? root.top : (root.head + root.top + 42px - self.height) / 2;
+        HorizontalLayout {
+            alignment: start; spacing: 6px;
+            Label { text: root.month + "月"; font-size: root.short ? 25px : (root.big ? 54px : 39px); font-weight: 600; }
+            Label { text: root.year + "年"; color: #ffffffef; font-size: root.big ? 22px : 16px; }
+        }
+    }
+    arrows := Rectangle {
+        x: root.short ? today.x - self.width - 12px : board.x + board.width - self.width;
+        y: heading.y + (heading.height - self.height) / 2;
+        width: root.big ? 124px : 104px; height: 48px;
+        Image { x: 0; y: 1px; width: 100%; height: 46px; image-fit: fill;
+            source: root.pane(parent.x,parent.y + 1px,self.width,self.height,23px,true); }
+        Rectangle { x: parent.width/2; y: 16px; width: 1px; height: 16px; background: #ffffff55; }
+        for step[i] in [-1,1] : Rectangle {
+            x: i * self.width; width: parent.width/2;
+            Image { source: i == 0 ? @image-url("prev.svg") : @image-url("next.svg"); width: 22px; height: 22px; }
+            Light { active: press.pressed; cx: press.mouse-x; cy: press.mouse-y; border-radius: 24px; }
+            press := TouchArea { clicked => { root.change-month(step); } }
+        }
+    }
+    board := Rectangle {
+        x: root.mx; y: root.head;
+        width: root.wide ? root.span * 0.65 : root.span;
+        height: root.height - self.y - root.bottom - (root.wide ? 0px : root.info-h + root.gap);
+        property <length> rad: root.big ? 42px : 31px;
+        property <length> inset: root.big ? 22px : 9px;
+        property <length> header: root.short ? 32px : (root.big ? 82px : 60px);
+        Image { width: 100%; height: 100%; image-fit: fill;
+            source: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false); }
+        Rectangle { x: 22px; y: board.header; height: 1px; width: parent.width - 44px; background: #ffffff32; }
+        for day[i] in ["一","二","三","四","五","六","日"] : Label {
+            x: board.inset + i * self.width; y: 3px;
+            width: (board.width - 2*board.inset)/7; height: board.header - 3px;
+            horizontal-alignment: center; text: day;
+            font-size: root.big ? 17px : 13px; color: i > 4 ? #ffdbc7 : #edf4ff;
+        }
+        grid := Rectangle {
+            x: board.inset; y: board.header + (root.short ? 2px : 7px);
+            width: parent.width - 2*self.x; height: parent.height - self.y - (root.short ? 5px : 14px);
+            for item[i] in root.days : Rectangle {
+                x: Math.mod(i,7)*self.width; y: Math.floor(i/7)*self.height;
+                width: parent.width/7; height: parent.height/(root.days.length > 35 ? 6 : 5);
+                property <length> diameter: Math.min(self.width,self.height,root.big ? 74px : 52px);
+                property <bool> term: item.solar-term != "";
+                Rectangle {
+                    width: parent.diameter; height: self.width; border-radius: self.width/2;
+                    background: @linear-gradient(150deg,#fffefb 0%,#ffdbbb 48%,#ffac89 88%,#ffedce 100%);
+                    border-width: 1px; border-color: #ffffffca;
+                    opacity: item.selected ? 1 : 0;
+                    animate opacity { duration: 150ms; }
+                }
+                Label {
+                    text: item.day;
+                    horizontal-alignment: center;
+                    y: parent.term ? (root.big ? -9px : -6px) : 0px;
+                    height: parent.height; width: parent.width;
+                    font-size: root.face; font-weight: item.selected ? 700 : 500;
+                    color: item.selected ? #442331 : item.in-month ? white : #ffffff72;
+                }
+                if item.solar-term != "" : Label {
+                    text: item.solar-term;
+                    y: parent.height / 2 + (root.big ? 4px : 2px);
+                    height: root.big ? 22px : 16px; width: parent.width;
+                    color: item.selected ? #442331 : #b0fff1;
+                    font-size: root.big ? 14px : 10px; font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                if item.today && !item.selected : Rectangle {
+                    width: parent.diameter; height: self.width; border-radius: self.width/2;
+                    border-width: 1px; border-color: #ffd5b4;
+                }
+            }
+            Light { active: touch.pressed; cx: touch.mouse-x; cy: touch.mouse-y; border-radius: 18px; }
+            touch := TouchArea {
+                clicked => {
+                    if self.mouse-x >= 0 && self.mouse-y >= 0 && self.mouse-x < self.width && self.mouse-y < self.height {
+                        root.select-day(Math.floor(self.mouse-x * 7 / self.width)
+                            + 7 * Math.floor(self.mouse-y * (root.days.length > 35 ? 6 : 5) / self.height));
+                    }
+                }
+            }
+        }
+    }
+    info := Rectangle {
+        x: root.wide ? board.x + board.width + root.gap : board.x;
+        width: root.wide ? root.span - board.width - root.gap : board.width;
+        height: root.wide ? board.height : root.info-h;
+        y: root.wide ? board.y : board.y + board.height + root.gap;
+        property <length> pad: root.big ? 30px : 21px;
+        property <bool> stacked: root.wide && self.height > 350px;
+        Image { width: 100%; height: 100%; image-fit: fill;
+            source: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false); }
+        Image {
+            source: root.month-art;
+            visible: info.stacked || (info.height >= 112px && info.width >= (root.big ? 370px : 276px));
+            width: info.stacked ? parent.width * 0.8 : parent.width*0.41;
+            height: info.stacked ? parent.height * 0.49 : parent.height * 0.93;
+            x: info.stacked ? (parent.width - self.width)/2 : parent.width - self.width - 8px;
+            y: info.stacked ? parent.height*0.09 : (parent.height - self.height)/2;
+            image-fit: contain;
+        }
+        if info.stacked : Label {
+            x: info.pad; y: info.stacked ? parent.height * 0.08 : parent.height * 0.13;
+            width: info.stacked ? parent.width : parent.width * 0.50;
+            height: info.stacked ? parent.height * 0.18 : parent.height * 0.22;
+            text: root.month-symbol; color: #ffe4cc;
+            font-size: info.stacked ? 52px : (root.big ? 35px : 27px);
+            font-weight: 300; opacity: 0.84;
+        }
+        caption := Label {
+            x: info.pad; width: parent.width - self.x*2;
+            y: info.stacked ? parent.height * 0.49 : parent.height*0.09;
+            height: info.stacked ? 32px : (root.wide ? 30px : 24px);
+            text: root.selected-date; font-size: root.big ? 19px : 14px;
+            color: #e4efff;
+        }
+        Label {
+            x: info.pad; y: info.stacked ? parent.height * 0.59 : parent.height * 0.31;
+            width: parent.width - self.x;
+            height: info.stacked ? 46px : (root.wide ? 44px : 36px);
+            text: root.focus-term; font-weight: 600;
+            font-size: Math.min(self.height*0.78, root.big ? 38px : 27px);
+        }
+        Label {
+            x: info.pad; width: parent.width - self.x * 2;
+            y: info.stacked ? parent.height * 0.73 : parent.height * 0.57;
+            height: info.stacked ? 24px : (root.wide ? 22px : 18px);
+            text: root.month-note; color: #e9d8d0; opacity: 0.74;
+            font-size: root.big ? 15px : 12px;
+        }
+        Label {
+            x: info.pad; width: parent.width - self.x;
+            y: info.stacked ? parent.height*0.83 : parent.height*0.75;
+            height: info.stacked ? 30px : (root.wide ? 24px : 18px);
+            text: root.term-time + "   ›"; color: #ffddc4;
+            font-size: root.big ? 17px : 13px;
+        }
+        Light { active: jump.pressed; cx: jump.mouse-x; cy: jump.mouse-y; border-radius: board.rad; }
+        jump := TouchArea { clicked => { root.jump-term(); } }
+    }
+    cover := Rectangle {
+        width: root.width; height: root.height;
+        background: #fffaf6;
+        opacity: root.show-cover ? 1 : 0;
+        visible: root.show-cover || self.opacity > 0.01;
+        animate opacity { duration: 340ms; easing: ease-in-out; }
+        property <bool> compact: root.height <= 560px;
+        property <length> button-y: root.height - root.bottom - (compact ? 35px : 42px);
+        property <length> title-y: button-y - (compact ? 56px : 82px);
+        property <length> art-bottom: title-y - (compact ? 6px : 44px);
+        property <length> art-top: Math.max(8px, root.safe-area-insets.top + 4px);
+        property <length> art-width: self.compact
+            ? Math.min(root.width * 0.42, 360px)
+            : Math.min(root.width * 0.92, 720px);
+        property <length> art-height: Math.min(art-bottom - art-top, 840px);
+        Rectangle {
+            x: 0; y: root.height * 0.70; width: parent.width; height: root.height * 0.30;
+            background: @linear-gradient(180deg, #fffaf600 0%, #fff2e8ed 100%);
+        }
+        Image {
+            x: (parent.width - cover.art-width) / 2;
+            y: (cover.art-top + cover.art-bottom - self.height) / 2;
+            width: cover.art-width; height: cover.art-height;
+            image-fit: contain;
+            source: @image-url("cover.png");
+        }
+        Image {
+            visible: !cover.compact;
+            x: (parent.width - self.width) / 2;
+            y: cover.title-y - 36px;
+            width: root.short ? 27px : 32px; height: self.width;
+            source: @image-url("mark-cover.svg"); opacity: 0.90;
+        }
+        Label {
+            x: 0; y: cover.title-y;
+            width: parent.width; height: cover.compact ? 30px : 42px;
+            text: "未完日历"; color: #49352f;
+            font-size: cover.compact ? 20px : 28px; font-weight: 600;
+            horizontal-alignment: center;
+        }
+        Label {
+            x: 0; y: cover.title-y + (cover.compact ? 28px : 42px);
+            width: parent.width; height: 24px;
+            text: "日子尚长，慢慢写。"; color: #8a6c60;
+            font-size: cover.compact ? 12px : 14px;
+            horizontal-alignment: center;
+        }
+        Rectangle {
+            x: (parent.width - (cover.compact ? 144px : 176px)) / 2;
+            y: cover.button-y;
+            width: cover.compact ? 144px : 176px; height: cover.compact ? 35px : 42px;
+            border-radius: self.height / 2;
+            background: #ffffffa8; border-width: 1px; border-color: #b8795a77;
+            Label {
+                text: "轻触开启"; color: #714d3e; font-size: cover.compact ? 12px : 14px;
+                horizontal-alignment: center;
+            }
+        }
+        TouchArea {
+            enabled: root.show-cover;
+            x: 0; y: 0; width: parent.width; height: parent.height;
+            clicked => { root.open-calendar(); }
+        }
+    }
+}
