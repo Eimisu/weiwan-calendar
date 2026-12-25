@@ -1,7 +1,10 @@
-use chrono::{DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, Utc, Weekday};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, Utc};
 use slint::{Model, ModelRc, VecModel};
 slint::include_modules!();
 pub mod glass;
+mod holidays;
+mod sync;
+use std::{cell::RefCell, rc::Rc};
 const TERMS: [(u32, u32, &str); 24] = [
     (1, 5, "小寒"),
     (1, 20, "大寒"),
@@ -30,8 +33,8 @@ const TERMS: [(u32, u32, &str); 24] = [
 ];
 fn solar_longitude(julian_day: f64) -> f64 {
     let t = (julian_day - 2_451_545.0) / 36_525.0;
-    let l0 = (280.46646 + t * (36_000.76983 + 0.0003032 * t)).rem_euclid(360.0);
-    let m = (357.52911 + t * (35_999.05029 - 0.0001537 * t)).to_radians();
+    let l0 = (280.46646 + t * (36_000.769_83 + 0.0003032 * t)).rem_euclid(360.0);
+    let m = (357.52911 + t * (35_999.050_29 - 0.0001537 * t)).to_radians();
     let center = m.sin() * (1.914602 - t * (0.004817 + 0.000014 * t))
         + (2.0 * m).sin() * (0.019993 - 0.000101 * t)
         + (3.0 * m).sin() * 0.000289;
@@ -64,14 +67,6 @@ fn solar_term_date(year: i32, index: usize) -> NaiveDate {
 
 fn term_dates(year: i32) -> [NaiveDate; 24] {
     std::array::from_fn(|index| solar_term_date(year, index))
-}
-
-fn terms_month(dates: &[NaiveDate; 24], month: u32) -> Vec<(NaiveDate, &'static str)> {
-    TERMS
-        .iter()
-        .enumerate()
-        .filter_map(|(i, (_, _, name))| (dates[i].month() == month).then_some((dates[i], *name)))
-        .collect()
 }
 
 fn term_exact(dates: &[NaiveDate; 24], date: NaiveDate) -> Option<&'static str> {
@@ -118,22 +113,72 @@ thread_local! {
 pub fn month_art(month: u32) -> slint::Image {
     MONTH_ART.with(|art| art[(month - 1) as usize].clone())
 }
+struct YearData {
+    terms: [NaiveDate; 24],
+    events: Vec<holidays::Event>,
+}
+thread_local! {
+    // Keep two years so December's next-term lookup also reuses its data.
+    static YEAR_CACHE: RefCell<Vec<(i32, Rc<YearData>)>> = const { RefCell::new(Vec::new()) };
+}
+fn year_data(year: i32) -> Rc<YearData> {
+    YEAR_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((_, data)) = cache.iter().find(|(cached_year, _)| *cached_year == year) {
+            return data.clone();
+        }
+        let data = Rc::new(YearData {
+            terms: term_dates(year),
+            events: holidays::events(year),
+        });
+        if cache.len() == 2 {
+            cache.remove(0);
+        }
+        cache.push((year, data.clone()));
+        data
+    })
+}
+fn next_term(date: NaiveDate) -> (NaiveDate, &'static str) {
+    for year in [date.year(), date.year() + 1] {
+        let data = year_data(year);
+        if let Some((index, day)) = data.terms.iter().enumerate().find(|(_, day)| **day > date) {
+            return (*day, TERMS[index].2);
+        }
+    }
+    unreachable!("every year has solar terms")
+}
 pub fn preview_days(year: i32, month: u32, selected: u32, today: NaiveDate) -> Vec<DayCell> {
-    let terms = term_dates(year);
+    let data = year_data(year);
     let first = NaiveDate::from_ymd_opt(year, month, 1).expect("valid month");
     let start = first - Duration::days(first.weekday().num_days_from_monday() as i64);
     (0..42)
         .map(|offset| {
             let date = start + Duration::days(offset);
+            let in_month = date.month() == month;
+            let event = data.events.iter().find(|event| event.date == date);
+            let term = term_exact(&data.terms, date);
             DayCell {
                 day: date.day() as i32,
-                in_month: date.month() == month,
-                selected: date.month() == month && date.day() == selected,
+                in_month,
+                selected: in_month && date.day() == selected,
                 today: date == today,
-                solar_term: if date.month() == month {
-                    term_exact(&terms, date).unwrap_or("").into()
+                label: if in_month {
+                    event.map(|e| e.name).or(term).unwrap_or("")
                 } else {
-                    String::new().into()
+                    ""
+                }
+                .into(),
+                kind: if !in_month {
+                    0
+                } else if let Some(event) = event {
+                    event.kind as i32
+                } else {
+                    i32::from(term.is_some())
+                },
+                workday: if in_month {
+                    holidays::schedule(date).map_or(0, |s| s.badge)
+                } else {
+                    0
                 },
             }
         })
@@ -146,73 +191,113 @@ fn selected_day(ui: &MainWindow) -> u32 {
         .map(|d| d.day as u32)
         .unwrap_or(1)
 }
-fn update(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate) {
-    let terms = term_dates(y);
+/// Populate both the live UI and offscreen previews through the same code path.
+pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate) {
+    let data = year_data(y);
     let next = if m == 12 {
         NaiveDate::from_ymd_opt(y + 1, 1, 1).unwrap()
     } else {
         NaiveDate::from_ymd_opt(y, m + 1, 1).unwrap()
     };
-    let day = d.min((next - Duration::days(1)).day());
+    let day = d.min((next - Duration::days(1)).day()).max(1);
     let date = NaiveDate::from_ymd_opt(y, m, day).unwrap();
-    let wd = match date.weekday() {
-        Weekday::Mon => "一",
-        Weekday::Tue => "二",
-        Weekday::Wed => "三",
-        Weekday::Thu => "四",
-        Weekday::Fri => "五",
-        Weekday::Sat => "六",
-        Weekday::Sun => "日",
-    };
+    let wd =
+        ["一", "二", "三", "四", "五", "六", "日"][date.weekday().num_days_from_monday() as usize];
     ui.set_year(y);
     ui.set_month(m as i32);
     let (symbol, note) = month_mood(m);
     ui.set_month_symbol(symbol.into());
-    ui.set_month_note(note.into());
     ui.set_month_art(month_art(m));
     ui.set_selected_date(format!("{}月{}日 · 星期{}", m, day, wd).into());
-    let month_terms = terms_month(&terms, m);
-    if let Some(name) = term_exact(&terms, date) {
-        ui.set_focus_term(name.into());
-        ui.set_term_time(if name == "冬至" && y == 2026 {
-            "12月22日 · 北京时间".into()
-        } else {
-            "今日交节".into()
-        });
-    } else {
-        ui.set_focus_term("节气".into());
-        let upcoming = month_terms.iter().find(|(term_date, _)| *term_date > date);
-        if let Some((term_date, name)) = upcoming {
-            ui.set_term_time(
-                format!(
-                    "{}天后 · {} · {}月{}",
-                    (*term_date - date).num_days(),
-                    name,
-                    m,
-                    term_date.day()
-                )
-                .into(),
-            )
-        } else {
-            ui.set_term_time("看一眼本月节气".into())
+    let events: Vec<_> = data
+        .events
+        .iter()
+        .filter(|event| event.date == date)
+        .collect();
+    let term = term_exact(&data.terms, date);
+    let schedule = holidays::schedule(date);
+    let mut titles: Vec<&str> = events.iter().map(|event| event.name).collect();
+    if let Some(term) = term {
+        if !titles.contains(&term) {
+            titles.push(term);
         }
     }
+    let title = if titles.is_empty() {
+        schedule.map_or("寻常好日", |s| s.name).to_owned()
+    } else {
+        titles.join(" · ")
+    };
+    ui.set_focus_term(title.into());
+    let mut details = Vec::new();
+    if let Some(event) = events
+        .iter()
+        .find(|event| event.kind == holidays::Kind::Traditional)
+    {
+        details.push(event.note.to_owned());
+    }
+    if let Some(s) = schedule {
+        if s.badge == 2 {
+            details.push(format!("{}调休 · 今天补班", s.name));
+        } else {
+            details.push(format!(
+                "{} · {}月{}日—{}月{}日（{}天）",
+                s.name,
+                s.start.month(),
+                s.start.day(),
+                s.end.month(),
+                s.end.day(),
+                (s.end - s.start).num_days() + 1
+            ));
+        }
+    }
+    ui.set_month_note(
+        if details.is_empty() {
+            note.to_owned()
+        } else {
+            details.join("\n")
+        }
+        .into(),
+    );
+    let (upcoming, name) = next_term(date);
+    ui.set_term_time(
+        format!(
+            "{}天后 · {} · {}月{}日",
+            (upcoming - date).num_days(),
+            name,
+            upcoming.month(),
+            upcoming.day()
+        )
+        .into(),
+    );
     ui.set_days(ModelRc::new(VecModel::from(preview_days(y, m, day, today))));
+    sync::request(y, ui.as_weak());
 }
 pub fn run() -> Result<(), slint::PlatformError> {
+    #[cfg(not(target_os = "android"))]
+    if let Some(home) = std::env::var_os("HOME") {
+        sync::initialize(std::path::PathBuf::from(home).join(".weiwan-calendar/holidays"));
+    }
     let ui = MainWindow::new()?;
-    ui.set_show_cover(true);
     let today = Local::now().date_naive();
-    update(&ui, today.year(), today.month(), today.day(), today);
+    update_calendar(&ui, today.year(), today.month(), today.day(), today);
     ui.on_glass(glass::render);
-    ui.on_open_calendar({
-        let weak = ui.as_weak();
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_show_cover(false);
+    sync::request(today.year() + 1, ui.as_weak());
+    let refresh_timer = slint::Timer::default();
+    refresh_timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(3600),
+        {
+            let weak = ui.as_weak();
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    let year = Local::now().year();
+                    for year in [ui.get_year(), year, year + 1] {
+                        sync::request(year, ui.as_weak());
+                    }
+                }
             }
-        }
-    });
+        },
+    );
     ui.on_change_month({
         let weak = ui.as_weak();
         move |delta| {
@@ -225,7 +310,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 } else {
                     current + Duration::days(32)
                 };
-                update(&ui, next.year(), next.month(), d, today);
+                update_calendar(&ui, next.year(), next.month(), d, Local::now().date_naive());
             }
         }
     });
@@ -236,12 +321,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 let cells = ui.get_days();
                 if let Some(item) = cells.row_data(index as usize) {
                     if item.in_month {
-                        update(
+                        update_calendar(
                             &ui,
                             ui.get_year(),
                             ui.get_month() as u32,
                             item.day as u32,
-                            today,
+                            Local::now().date_naive(),
                         );
                     }
                 }
@@ -252,7 +337,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         move || {
             if let Some(ui) = weak.upgrade() {
-                update(&ui, today.year(), today.month(), today.day(), today);
+                let today = Local::now().date_naive();
+                update_calendar(&ui, today.year(), today.month(), today.day(), today);
             }
         }
     });
@@ -260,26 +346,20 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         move || {
             if let Some(ui) = weak.upgrade() {
-                let mut base = NaiveDate::from_ymd_opt(
+                let date = NaiveDate::from_ymd_opt(
                     ui.get_year(),
                     ui.get_month() as u32,
                     selected_day(&ui),
                 )
                 .unwrap();
-                for _ in 0..24 {
-                    let annual_terms = term_dates(base.year());
-                    let upcoming = TERMS
-                        .iter()
-                        .enumerate()
-                        .find(|(i, _)| annual_terms[*i] > base);
-                    if let Some((index, _)) = upcoming {
-                        let term = annual_terms[index];
-                        update(&ui, term.year(), term.month(), term.day(), today);
-                        return;
-                    }
-                    base = NaiveDate::from_ymd_opt(base.year(), base.month(), 1).unwrap()
-                        + Duration::days(32);
-                }
+                let (next, _) = next_term(date);
+                update_calendar(
+                    &ui,
+                    next.year(),
+                    next.month(),
+                    next.day(),
+                    Local::now().date_naive(),
+                );
             }
         }
     });
@@ -334,6 +414,9 @@ fn register_xiaomi_fonts() {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub fn android_main(app: slint::android::AndroidApp) {
+    if let Some(path) = app.internal_data_path() {
+        sync::initialize(path.join("holiday-cache"));
+    }
     register_xiaomi_fonts();
     slint::android::init(app).expect("Android backend");
     if let Err(e) = run() {
@@ -344,7 +427,7 @@ pub fn android_main(app: slint::android::AndroidApp) {
 mod tests {
     use super::*;
     #[test]
-    fn only_celestial_season_markers_are_listed() {
+    fn solar_terms_keep_beijing_dates() {
         assert_eq!(TERMS.len(), 24);
         let dates = term_dates(2026);
         assert_eq!(
@@ -363,7 +446,41 @@ mod tests {
     fn calendar_is_monday_first() {
         let d = preview_days(2026, 12, 15, NaiveDate::from_ymd_opt(2026, 12, 15).unwrap());
         assert_eq!(d[0].day, 30);
-        assert!(d[0].today == false);
+        assert!(!d[0].today);
         assert!(d.iter().any(|x| x.today));
+    }
+    #[test]
+    fn grid_exposes_holidays_and_official_badges() {
+        let today = NaiveDate::from_ymd_opt(2026, 2, 17).unwrap();
+        let cells = preview_days(2026, 2, 17, today);
+        assert_eq!(cells.len(), 42);
+        let day = |n| cells.iter().find(|c| c.in_month && c.day == n).unwrap();
+        assert_eq!(day(17).label, "春节");
+        assert_eq!(day(17).kind, 2);
+        assert_eq!(day(17).workday, 1);
+        assert!(day(17).today && day(17).selected);
+        assert_eq!(day(14).workday, 2);
+        assert_eq!(day(28).workday, 2);
+        assert_eq!(day(24).workday, 0);
+        assert!(cells
+            .iter()
+            .filter(|c| !c.in_month)
+            .all(|c| c.label.is_empty() && c.workday == 0));
+        let december = preview_days(2026, 12, 25, today);
+        let christmas = december.iter().find(|c| c.in_month && c.day == 25).unwrap();
+        assert_eq!(christmas.label, "圣诞节");
+        assert_eq!(christmas.kind, 3);
+        assert_eq!(christmas.workday, 0);
+        let unsupported = preview_days(2028, 2, 1, today);
+        assert!(unsupported.iter().all(|c| c.workday == 0));
+    }
+    #[test]
+    fn same_year_selections_reuse_annual_data_and_terms_cross_years() {
+        let first = year_data(2026);
+        assert!(Rc::ptr_eq(&first, &year_data(2026)));
+        assert!(!Rc::ptr_eq(&first, &year_data(2027)));
+        let (day, name) = next_term(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap());
+        assert_eq!(day, NaiveDate::from_ymd_opt(2027, 1, 5).unwrap());
+        assert_eq!(name, "小寒");
     }
 }

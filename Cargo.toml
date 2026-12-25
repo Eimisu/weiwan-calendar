@@ -1,6 +1,6 @@
 [package]
 name = "weiwan-calendar"
-version = "0.1.3"
+version = "0.2.0"
 edition = "2021"
 default-run = "weiwan-calendar"
 build = "build.rs"
@@ -21,6 +21,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "std", "renderer-software"] }
 
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+regex = { version = "1", default-features = false, features = ["std", "perf"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "std", "renderer-software", "backend-android-activity-06"] }
@@ -38,6 +42,9 @@ use_aapt2 = true
 # skia-bindings links libc++_static and c++abi into the single cdylib.
 include_cplusplus_shared = false
 resources = "android-res/res"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
 
 [package.metadata.android.sdk]
 min_sdk_version = 26
@@ -64,3 +71,10 @@ categories = ["android.intent.category.LAUNCHER"]
 
 [build-dependencies]
 slint-build = "=1.19.1"
+
+# Size-focused release builds. Keep unwind behavior for Android callbacks.
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

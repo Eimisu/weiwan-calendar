@@ -1,4 +1,4 @@
-"""Install an APK on a test emulator and check that a cold launch survives a tap."""
+"""Check direct-to-calendar cold launch and month navigation on an emulator."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -11,6 +11,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("serial", help="ADB emulator serial, e.g. emulator-5554")
 parser.add_argument("apk", type=Path)
 parser.add_argument("--output", type=Path, default=Path("target/launch-check/smoke"))
+parser.add_argument("--tap", nargs=2, type=float, metavar=("X", "Y"),
+                    default=(0.77, 0.171), help="Previous-month button as screen fractions")
 args = parser.parse_args()
 if not args.serial.startswith("emulator-"):
     parser.error("Use an Android emulator for this installation test.")
@@ -38,20 +40,20 @@ def capture(name):
     return pid, png
 
 
-print(adb("install", "-r", str(args.apk)))
+print(adb("install", "--no-incremental", "-r", str(args.apk)))
 start = adb("shell", "date '+%m-%d %H:%M:%S.000'")
 try:
     print(adb("shell", "am", "start", "-S", "-W", "-n", COMPONENT))
     time.sleep(3)
-    pid, cover = capture("cover")
-    x = int.from_bytes(cover[16:20], "big") // 2
-    y = int.from_bytes(cover[20:24], "big") // 2
+    pid, calendar = capture("calendar")
+    x = round(int.from_bytes(calendar[16:20], "big") * args.tap[0])
+    y = round(int.from_bytes(calendar[20:24], "big") * args.tap[1])
     adb("shell", "input", "tap", str(x), str(y))
     time.sleep(2)
-    after, calendar = capture("calendar")
-    if after != pid or cover == calendar:
+    after, navigated = capture("previous-month")
+    if after != pid or calendar == navigated:
         raise RuntimeError("Process restarted or screen did not change")
-    print(f"Foreground before and after tap, PID {pid}. Inspect {args.output}")
+    print(f"Direct cold launch and navigation survived, PID {pid}. Inspect {args.output}")
 finally:
     crash = adb("logcat", "-d", "-b", "crash", "-T", start)
     (args.output / "crash.log").write_text(crash)
