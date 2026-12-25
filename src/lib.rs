@@ -3,6 +3,7 @@ use slint::{Model, ModelRc, VecModel};
 slint::include_modules!();
 pub mod glass;
 mod holidays;
+mod memos;
 mod sync;
 use std::{cell::RefCell, rc::Rc};
 const TERMS: [(u32, u32, &str); 24] = [
@@ -180,6 +181,7 @@ pub fn preview_days(year: i32, month: u32, selected: u32, today: NaiveDate) -> V
                 } else {
                     0
                 },
+                memo: in_month && memos::has(date),
             }
         })
         .collect()
@@ -216,6 +218,7 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
         .collect();
     let term = term_exact(&data.terms, date);
     let schedule = holidays::schedule(date);
+    ui.set_memo_text(memos::get(date).into());
     let mut titles: Vec<&str> = events.iter().map(|event| event.name).collect();
     if let Some(term) = term {
         if !titles.contains(&term) {
@@ -250,6 +253,26 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
             ));
         }
     }
+    let tomorrow = date + Duration::days(1);
+    let tomorrow_event = year_data(tomorrow.year())
+        .events
+        .iter()
+        .find(|event| event.date == tomorrow)
+        .map(|event| event.name);
+    let reminder = if memos::has(tomorrow) {
+        format!("明天记得：{}", memos::get(tomorrow))
+    } else if let Some(name) = tomorrow_event {
+        format!("明天是{}，给自己留一点从容。", name)
+    } else if let Some(s) = holidays::schedule(tomorrow) {
+        if s.badge == 1 {
+            format!("明天开始{}，愿你安排得轻松些。", s.name)
+        } else {
+            "明天需要补班，今晚早点准备。".to_owned()
+        }
+    } else {
+        String::new()
+    };
+    ui.set_reminder(reminder.into());
     ui.set_month_note(
         if details.is_empty() {
             note.to_owned()
@@ -275,7 +298,9 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
 pub fn run() -> Result<(), slint::PlatformError> {
     #[cfg(not(target_os = "android"))]
     if let Some(home) = std::env::var_os("HOME") {
-        sync::initialize(std::path::PathBuf::from(home).join(".weiwan-calendar/holidays"));
+        let root = std::path::PathBuf::from(home).join(".weiwan-calendar");
+        sync::initialize(root.join("holidays"));
+        memos::initialize(root.join("memos"));
     }
     let ui = MainWindow::new()?;
     let today = Local::now().date_naive();
@@ -363,6 +388,27 @@ pub fn run() -> Result<(), slint::PlatformError> {
             }
         }
     });
+    ui.on_save_memo({
+        let weak = ui.as_weak();
+        move |text| {
+            if let Some(ui) = weak.upgrade() {
+                let date = NaiveDate::from_ymd_opt(
+                    ui.get_year(),
+                    ui.get_month() as u32,
+                    selected_day(&ui),
+                )
+                .unwrap();
+                memos::set(date, text.as_str());
+                update_calendar(
+                    &ui,
+                    date.year(),
+                    date.month(),
+                    date.day(),
+                    Local::now().date_naive(),
+                );
+            }
+        }
+    });
     ui.run()
 }
 #[cfg(target_os = "android")]
@@ -416,6 +462,7 @@ fn register_xiaomi_fonts() {
 pub fn android_main(app: slint::android::AndroidApp) {
     if let Some(path) = app.internal_data_path() {
         sync::initialize(path.join("holiday-cache"));
+        memos::initialize(path.join("memos"));
     }
     register_xiaomi_fonts();
     slint::android::init(app).expect("Android backend");
