@@ -24,7 +24,10 @@ fn main() {
         })
         .unwrap_or_else(|| chrono::NaiveDate::from_ymd_opt(2026, 12, 25).unwrap());
     let window = MinimalSoftwareWindow::new(Default::default());
-    let size = if phone_landscape {
+    let size = if let Some(dimensions) = option("--size") {
+        let (width, height) = dimensions.split_once('x').expect("--size WIDTHxHEIGHT");
+        (width.parse().unwrap(), height.parse().unwrap())
+    } else if phone_landscape {
         (1200, 540)
     } else if wide {
         (1920, 1358)
@@ -38,10 +41,12 @@ fn main() {
     }))
     .unwrap();
     let ui = weiwan_calendar::MainWindow::new().unwrap();
+    ui.on_clock_seconds(|| 10 * 3600 + 10 * 60 + 35);
+    ui.set_colorful(args.iter().any(|s| s == "--colorful"));
     ui.on_glass(weiwan_calendar::glass::render);
     use chrono::Datelike;
     weiwan_calendar::update_calendar(&ui, date.year(), date.month(), date.day(), date);
-    let mut out = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(size.0 as u32, size.1 as u32);
+    let mut out = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(size.0, size.1);
     slint::platform::update_timers_and_animations();
     window.draw_if_needed(|r| {
         r.render(out.make_mut_slice(), size.0 as usize);

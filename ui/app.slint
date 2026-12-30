@@ -1,5 +1,9 @@
+import { Sky, Atmosphere } from "atmosphere.slint";
+import { Vignette } from "vignette.slint";
+import { Water, WaterArea } from "water.slint";
+
 export struct DayCell { day: int, in-month: bool, selected: bool, today: bool, label: string, kind: int, workday: int, memo: bool }
-export struct Lens { x: float, y: float, w: float, h: float, radius: float, vw: float, vh: float, wide: bool, control: bool }
+export struct Lens { x: float, y: float, w: float, h: float, radius: float, vw: float, vh: float, wide: bool, control: bool, season: int }
 component Label inherits Text {
     color: white;
     // Resolve through Android's sans-serif alias so OEM fonts such as MiSans
@@ -8,18 +12,28 @@ component Label inherits Text {
     vertical-alignment: center;
     font-size: 16px;
 }
-component Light inherits Rectangle {
-    in property <bool> active;
-    in property <length> cx;
-    in property <length> cy;
-    in property <length> size: 56px;
-    clip: true;
-    opacity: active ? 1 : 0;
-    animate opacity {duration: 140ms;}
-    Rectangle {
-        width: root.size; height: root.size; x: root.cx - root.size/2; y: root.cy - root.size/2;
-        border-radius: root.size/2;
-        background: @radial-gradient(circle, #ffffff50, #ffffff00);
+// The two slots retain the last rendered glass and wallpaper. During a
+// transition only opacity changes, never the input to the refraction callback.
+component Dissolve inherits Rectangle {
+    in property <image> first;
+    in property <image> second;
+    in property <float> blend;
+    in property <bool> landscape;
+    Image {
+        width: 100%; height: 100%;
+        image-fit: root.landscape ? ImageFit.cover : ImageFit.fill;
+        vertical-alignment: top;
+        visible: root.blend < 1;
+        source: root.first;
+        // Compensate for the 7% of moving light transmitted by the second pane.
+        opacity: root.landscape ? 1 : (1 - root.blend) / (1 - 0.93*root.blend);
+    }
+    Image {
+        width: 100%; height: 100%;
+        image-fit: root.landscape ? ImageFit.cover : ImageFit.fill;
+        vertical-alignment: top;
+        visible: root.blend > 0; opacity: root.blend;
+        source: root.second;
     }
 }
 
@@ -29,42 +43,161 @@ export component MainWindow inherits Window {
     preferred-width: 396px; preferred-height: 880px;
     min-width: 300px; min-height: 300px;
     background: #142746;
+    // New installations start with the quieter line drawings.
+    in-out property <bool> colorful;
+    callback remember-style(bool);
+    private property <float> paint: colorful ? 1 : 0;
+    private property <bool> switching-style;
+    animate paint { duration: switching-style ? 340ms : 0ms; easing: ease-in-out; }
     in property <int> year;
     in property <int> month;
     in property <[DayCell]> days;
     in property <string> selected-date;
     in property <string> focus-term;
     in property <string> term-time;
-    in property <string> month-symbol;
     in property <string> month-note;
-    in property <string> memo-text;
+    in property <string> memo-date;
+    in-out property <string> memo-text;
+    private property <int> term-index: 23;
+    // 立春、春分、立夏、夏至、立秋、秋分、立冬、冬至
+    pure function scene-for(index: int) -> int {
+        return index < 0 ? -1 : floor(mod(index + 22, 24) / 3);
+    }
+    out property <int> season: scene-for(term-index);
+    private property <int> first-term: -1;
+    private property <int> second-term: -1;
+    private property <int> first-scene: scene-for(first-term);
+    private property <int> second-scene: scene-for(second-term);
+    private property <float> blend: 0;
+    animate blend { duration: 520ms; easing: ease-in-out; }
+    // The selected day, ink, and editor share the very same interpolation
+    // as the two scenes, including when a gesture reverses the transition.
+    pure function tone(scene: int) -> color {
+        return scene == 0 ? #ffa7b5 : scene == 1 ? #70e4c8 :
+            scene == 2 ? #ffbd75 : scene == 3 ? #afabff :
+            scene == 4 ? #ffa079 : scene == 5 ? #ffb85f :
+            scene == 6 ? #92adff : #8bd6ff;
+    }
+    private property <color> hue: tone(second-scene).mix(tone(first-scene),blend);
+    private property <color> accent: hue.mix(#e2ebf6, 0.62 + 0.38 * paint);
+    private property <color> light: accent.mix(white,0.47);
+    private property <color> ink: #19203a;
+    private property <brush> pearl: @linear-gradient(151deg, light.mix(white, 1-paint) 0%,
+        light 40%, accent.mix(light,0.32 + 0.68*paint) 85%, light 100%);
+    callback clock-seconds() -> int;
+    private property <int> dial-time: 36600;
+    Timer {
+        running: root.season == 5; interval: 1s;
+        triggered => { root.dial-time = root.clock-seconds(); }
+    }
+    public function show-term(index: int) {
+        root.term-index = index;
+        if season == 5 { dial-time = clock-seconds(); }
+        // Reverse in place. When tapping through several months quickly,
+        // finish the visible blend before reusing the hidden image slot.
+        if first-scene == -1 || first-scene == season {
+            first-term = index;
+            blend = 0;
+        } else if second-scene == season {
+            second-term = index;
+            blend = 1;
+        } else if blend == 0 {
+            second-term = index;
+            blend = 1;
+        } else if blend == 1 {
+            first-term = index;
+            blend = 0;
+        }
+    }
+    changed blend => {
+        if (blend == 0 || blend == 1) && season != first-scene && season != second-scene {
+            root.show-term(term-index);
+        }
+    }
+    private property <bool> keyboard: self.virtual-keyboard-size.height > 0px && self.virtual-keyboard-position.y > 0px;
+    private property <float> seconds;
+    Timer {
+        interval: 40ms; running: !root.keyboard;
+        triggered => { root.seconds = animation-tick() / 1s; }
+    }
+    private property <bool> saved;
+    changed memo-date => {
+        saved = false;
+        memo-input.caret = 0px;
+        memo-input.offset = 0px;
+    }
+    Timer {
+        interval: 1250ms; running: root.saved;
+        triggered => { root.saved = false; }
+    }
+    function save() {
+        root.save-memo(memo-input.text);
+        root.saved = true;
+        memo-input.clear-focus();
+    }
     in property <string> reminder;
-    in property <image> month-art;
     callback change-month(int);
     callback select-day(int);
     callback go-today();
     callback jump-term();
     callback save-memo(string);
     pure callback glass(Lens) -> image;
-    property <bool> wide: self.width > self.height && self.width >= 660px;
-    property <bool> big: Math.min(self.width,self.height) >= 600px;
+    property <bool> wide: self.width > self.height && self.width >= 560px;
+    property <bool> big: Math.min(self.width,self.height) >= 600px && self.height >= (wide ? 700px : 840px);
     property <bool> short: self.height < 540px;
-    property <length> gap: big ? 26px : (short ? 10px : 18px);
+    property <bool> compact: self.height < 756px && !big;
+    property <length> gap: big ? 26px : (compact ? 10px : 18px);
     property <length> usable-width: self.width - self.safe-area-insets.left - self.safe-area-insets.right;
     property <length> span: Math.min(usable-width - gap * 2, wide ? 1340px : (big ? 820px : 500px));
     property <length> mx: self.safe-area-insets.left + (usable-width - span) / 2;
     property <length> top: Math.max(self.safe-area-insets.top + 4px, short ? 6px : Math.min(self.height * 0.046,56px));
-    property <length> bottom: Math.max(self.safe-area-insets.bottom + 10px, short ? 10px : Math.min(self.height * 0.064,74px));
-    property <length> head: short ? top + 52px : Math.max(top + 114px, Math.min(244px, self.height * (wide ? 0.22 : 0.238)));
-    property <length> info-h: Math.min(big ? 250px : 190px, self.height * 0.24);
+    property <length> bottom: Math.max(self.safe-area-insets.bottom + 10px, compact ? 10px : Math.min(self.height * 0.048,60px));
+    property <length> head: short ? top + 52px : compact ? top + 104px : Math.max(top + 114px, Math.min(244px, self.height * (wide ? 0.22 : 0.226)));
+    // Keep the date grid still when a reminder appears or disappears.
+    property <length> info-h: big ? 270px : compact ? 184px : 220px;
     property <length> face: big ? 24px : (short ? 14px : 18px);
-    pure function pane(x:length, y:length, w:length, h:length, r:length, b:bool) -> image {
+    pure function pane(x:length, y:length, w:length, h:length, r:length, b:bool, scene:int) -> image {
+        if scene < 0 { return @image-url(""); }
         return root.glass({x:x/1px, y:y/1px, w:w/1px, h:h/1px, radius:r/1px,
-            vw:root.width/1px, vh:root.height/1px, wide:root.wide, control:b});
+            vw:root.width/1px, vh:root.height/1px, wide:root.wide, control:b, season:scene});
     }
-    Image {
-        x: 0; y: 0; width: 100%; height: 100%; image-fit: ImageFit.cover;
-        source: root.wide ? @image-url("wide.jpg") : @image-url("dusk.jpg");
+    pure function wallpaper(scene:int) -> image {
+        if scene < 0 { return @image-url(""); }
+        return scene == 0 ? (root.wide ? @image-url("seasons/lichun-wide.jpg") : @image-url("seasons/lichun.jpg")) :
+            scene == 1 ? (root.wide ? @image-url("seasons/chunfen-wide.jpg") : @image-url("seasons/chunfen.jpg")) :
+            scene == 2 ? (root.wide ? @image-url("seasons/lixia-wide.jpg") : @image-url("seasons/lixia.jpg")) :
+            scene == 3 ? (root.wide ? @image-url("seasons/xiazhi-wide.jpg") : @image-url("seasons/xiazhi.jpg")) :
+            scene == 4 ? (root.wide ? @image-url("wide.jpg") : @image-url("dusk.jpg")) :
+            scene == 5 ? (root.wide ? @image-url("seasons/qiufen-wide.jpg") : @image-url("seasons/qiufen.jpg")) :
+            scene == 6 ? (root.wide ? @image-url("seasons/lidong-wide.jpg") : @image-url("seasons/lidong.jpg")) :
+            root.wide ? @image-url("seasons/dongzhi-wide.jpg") : @image-url("seasons/dongzhi.jpg");
+    }
+    Dissolve {
+        x: 0; y: 0; width: 100%; height: 100%;
+        landscape: true; blend: root.blend;
+        first: root.wallpaper(root.first-scene);
+        second: root.wallpaper(root.second-scene);
+    }
+    Sky { wide: root.wide; seconds: root.seconds; paint: root.paint; }
+    // Keep the outgoing clock hands, rain or snow in step with their picture.
+    if root.blend < 1 && root.first-term >= 0 : Atmosphere {
+        term: root.first-term; season: root.first-scene; wide: root.wide; seconds: root.seconds;
+        dial-time: root.dial-time; paint: root.paint; strength: 1 - root.blend;
+    }
+    if root.blend > 0 && root.second-term >= 0 : Atmosphere {
+        term: root.second-term; season: root.second-scene; wide: root.wide; seconds: root.seconds;
+        dial-time: root.dial-time; paint: root.paint; strength: root.blend;
+    }
+    WaterArea {
+        ripple(x,y,t) => { water.disturb(x,y,t); }
+        tap => { memo-input.clear-focus(); }
+    }
+    // Feather the type shadow into the sky. Keep it behind both headings.
+    Rectangle {
+        x: heading.x + (heading-text.preferred-width - self.width) / 2;
+        y: heading.y + (heading.height - self.height) / 2;
+        width: heading-text.preferred-width + 162px; height: heading.height * 2.4;
+        background: @radial-gradient(circle, #09193265 10%, #09193200 50%);
     }
     if !root.short : Rectangle {
         x: root.mx + 6px; y: root.top; height: 48px; width: 166px;
@@ -73,18 +206,55 @@ export component MainWindow inherits Window {
     }
     today := Rectangle {
         x: root.mx + root.span - self.width; y: root.top;
-        width: root.big ? 96px : 78px; height: 48px;
-        Image { x: 0; y: 2px; width: 100%; height: 44px; image-fit: fill;
-            source: root.pane(parent.x,parent.y + 2px,self.width,self.height,22px,true); }
-        Label { text: "今天"; font-weight: 600; horizontal-alignment: center; }
-        Light { active: home.pressed; cx: home.mouse-x; cy: home.mouse-y; size: 34px; }
-        home := TouchArea { clicked => { root.go-today(); } }
+        property <length> divider: root.big ? 99px : root.width < 370px ? 68px : 80px;
+        width: divider + (root.big ? 85px : root.width < 370px ? 57px : 69px); height: 48px;
+        Dissolve { x: 0; y: 2px; width: 100%; height: 44px; blend: root.blend;
+            first: root.pane(parent.x,parent.y + 2px,self.width,self.height,22px,true,root.first-scene);
+            second: root.pane(parent.x,parent.y + 2px,self.width,self.height,22px,true,root.second-scene); }
+        Rectangle {
+            x: 0px; width: today.divider; height: parent.height;
+            accessible-role: button;
+            accessible-label: root.colorful ? "彩绘，切换到轻绘" : "轻绘，切换到彩绘";
+            Image {
+                x: root.big ? 21px : root.width < 370px ? 12px : 16px;
+                y: (parent.height - self.height)/2; width: root.big ? 21px : 17px; height: self.width;
+                source: root.colorful ? @image-url("palette.svg") : @image-url("brush.svg");
+                colorize: root.light;
+            }
+            Label {
+                x: root.big ? 26px : 21px; width: parent.width - self.x;
+                text: root.colorful ? "彩绘" : "轻绘"; color: #fff9f5;
+                font-size: root.big ? 17px : root.width < 370px ? 13px : 14px;
+                font-weight: 500; horizontal-alignment: center;
+            }
+            WaterArea {
+                ripple(x,y,t) => { water.disturb(x,y,t); }
+                tap => {
+                    memo-input.clear-focus();
+                    root.switching-style = true;
+                    root.colorful = !root.colorful;
+                    root.remember-style(root.colorful);
+                }
+            }
+        }
+        Rectangle { x: today.divider; y: 16px; width: 1px; height: 16px; background: #ffffff48; }
+        Rectangle {
+            x: today.divider; width: parent.width - self.x; height: parent.height;
+            Label {
+                text: "今天"; font-size: root.big ? 17px : root.width < 370px ? 14px : 15px;
+                font-weight: 600; horizontal-alignment: center;
+            }
+            WaterArea {
+                ripple(x,y,t) => { water.disturb(x,y,t); }
+                tap => { memo-input.clear-focus(); root.go-today(); }
+            }
+        }
     }
     heading := Rectangle {
         x: root.mx + 6px; width: 190px;
         height: root.short ? 48px : (root.big ? 84px : 62px);
         y: root.short ? root.top : (root.head + root.top + 42px - self.height) / 2;
-        HorizontalLayout {
+        heading-text := HorizontalLayout {
             alignment: start; spacing: 6px;
             Label { text: root.month + "月"; font-size: root.short ? 25px : (root.big ? 54px : 39px); font-weight: 600; }
             Label { text: root.year + "年"; color: #ffffffef; font-size: root.big ? 22px : 16px; }
@@ -94,25 +264,29 @@ export component MainWindow inherits Window {
         x: root.short ? today.x - self.width - 12px : board.x + board.width - self.width;
         y: heading.y + (heading.height - self.height) / 2;
         width: root.big ? 124px : 104px; height: 48px;
-        Image { x: 0; y: 1px; width: 100%; height: 46px; image-fit: fill;
-            source: root.pane(parent.x,parent.y + 1px,self.width,self.height,23px,true); }
+        Dissolve { x: 0; y: 1px; width: 100%; height: 46px; blend: root.blend;
+            first: root.pane(parent.x,parent.y + 1px,self.width,self.height,23px,true,root.first-scene);
+            second: root.pane(parent.x,parent.y + 1px,self.width,self.height,23px,true,root.second-scene); }
         Rectangle { x: parent.width/2; y: 16px; width: 1px; height: 16px; background: #ffffff55; }
         for step[i] in [-1,1] : Rectangle {
             x: i * self.width; width: parent.width/2;
             Image { source: i == 0 ? @image-url("prev.svg") : @image-url("next.svg"); width: 22px; height: 22px; }
-            Light { active: press.pressed; cx: press.mouse-x; cy: press.mouse-y; size: 34px; }
-            press := TouchArea { clicked => { root.change-month(step); } }
+            WaterArea {
+                ripple(x,y,t) => { water.disturb(x,y,t); }
+                tap => { memo-input.clear-focus(); root.change-month(step); }
+            }
         }
     }
     board := Rectangle {
         x: root.mx; y: root.head;
-        width: root.wide ? root.span * 0.65 : root.span;
+        width: root.wide ? min(root.span * 0.65, root.span - root.gap - 205px) : root.span;
         height: root.height - self.y - root.bottom - (root.wide ? 0px : root.info-h + root.gap);
         property <length> rad: root.big ? 42px : 31px;
         property <length> inset: root.big ? 22px : 9px;
-        property <length> header: root.short ? 32px : (root.big ? 82px : 60px);
-        Image { width: 100%; height: 100%; image-fit: fill;
-            source: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false); }
+        property <length> header: root.short ? 32px : root.compact ? 38px : (root.big ? 82px : 54px);
+        Dissolve { width: 100%; height: 100%; blend: root.blend;
+            first: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false,root.first-scene);
+            second: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false,root.second-scene); }
         Rectangle { x: 22px; y: board.header; height: 1px; width: parent.width - 44px; background: #ffffff32; }
         for day[i] in ["一","二","三","四","五","六","日"] : Label {
             x: board.inset + i * self.width; y: 3px;
@@ -120,7 +294,7 @@ export component MainWindow inherits Window {
             horizontal-alignment: center; text: day;
             font-size: root.big ? 17px : 13px; color: i > 4 ? #ffdbc7 : #edf4ff;
         }
-        property <length> footer: root.short ? 5px : 14px;
+        property <length> footer: root.compact ? 5px : 14px;
         grid := Rectangle {
             x: board.inset; y: board.header + (root.short ? 2px : 7px);
             width: parent.width - 2*self.x; height: parent.height - self.y - board.footer;
@@ -129,58 +303,61 @@ export component MainWindow inherits Window {
                 width: parent.width/7; height: parent.height/(root.days.length > 35 ? 6 : 5);
                 property <length> diameter: Math.min(self.width,self.height,root.big ? 74px : 52px);
                 property <bool> marked: item.label != "";
+                property <bool> tight: self.height < 48px || self.width < 46px;
+                // Keep a three-character festival inside the selection even
+                // when the available row height is smaller than its label.
+                property <length> highlight: marked && tight ? max(diameter, min(self.width - 1px, 38px)) : diameter;
                 Rectangle {
-                    width: parent.diameter; height: self.width; border-radius: self.width/2;
-                    background: @linear-gradient(150deg,#fffefb 0%,#ffdbbb 48%,#ffac89 88%,#ffedce 100%);
+                    width: parent.highlight; height: parent.diameter; border-radius: self.height/2;
+                    background: root.pearl;
                     border-width: 1px; border-color: #ffffffca;
                     opacity: item.selected ? 1 : 0;
                     animate opacity { duration: 150ms; }
                 }
                 Label {
                     text: item.day;
+                    x: parent.tight && item.workday != 0 ? -3px : 0px;
                     horizontal-alignment: center;
                     y: parent.marked ? (root.big ? -9px : -6px) : 0px;
                     height: parent.height; width: parent.width;
-                    font-size: root.face; font-weight: item.selected ? 700 : 500;
-                    color: item.selected ? #442331 : item.in-month ? white : #ffffff72;
+                    font-size: parent.tight ? 14px : root.face; font-weight: item.selected ? 650 : root.colorful ? 500 : 400;
+                    color: item.selected ? root.ink : item.in-month ? white : #ffffff88;
                 }
                 if item.label != "" : Label {
                     text: item.label;
-                    y: parent.height / 2 + (root.big ? 4px : 2px);
-                    height: root.big ? 22px : 16px; width: parent.width;
-                    color: item.selected ? #442331 : item.kind == 2 ? #ffdbb0 : item.kind == 3 ? #b8ddff : #b0fff1;
-                    font-size: root.big ? 14px : 10px; font-weight: 600;
+                    y: parent.height / 2 + (parent.tight ? 0px : root.big ? 4px : 2px);
+                    height: parent.tight ? 13px : root.big ? 22px : 16px; width: parent.width;
+                    color: item.selected ? root.ink : item.kind == 2 ? #ffdbb0 : item.kind == 3 ? #b8ddff : #b0fff1;
+                    font-size: parent.tight ? 9px : root.big ? 14px : 10px; font-weight: 600;
                     horizontal-alignment: center;
                 }
                 if item.workday != 0 : Rectangle {
-                    width: root.big ? 22px : 16px; height: self.width;
-                    x: parent.width - self.width - (root.big ? 6px : 1px); y: 1px;
+                    width: parent.tight ? 11px : root.big ? 20px : 14px; height: self.width;
+                    x: parent.width - self.width; y: 0px;
                     border-radius: root.big ? 6px : 4px;
                     background: item.workday == 1 ? #ffd5b5 : #c8dcf1;
                     Label {
                         text: item.workday == 1 ? "休" : "班";
-                        color: #243344; font-size: root.big ? 13px : 10px;
+                        color: #243344; font-size: parent.width < 13px ? 8px : root.big ? 13px : 10px;
                         horizontal-alignment: center; font-weight: 600;
                     }
                 }
                 if item.today && !item.selected : Rectangle {
-                    width: parent.diameter; height: self.width; border-radius: self.width/2;
-                    border-width: 1px; border-color: #ffd5b4;
+                    width: parent.highlight; height: parent.diameter; border-radius: self.height/2;
+                    border-width: 1px; border-color: root.light;
                 }
                 if item.memo : Rectangle {
-                    width: 7px; height: 7px; border-radius: 4px;
-                    x: parent.width/2 - 3.5px; y: parent.height - 12px;
-                    background: item.selected ? #5b3045 : #ffe1c7;
+                    width: 5px; height: 5px; border-radius: 3px;
+                    x: parent.tight ? 1px : parent.width/2 - 2.5px;
+                    y: parent.tight ? 2px : parent.height/2 + min(parent.height/2 - 5px, parent.marked ? 18px : 14px);
+                    background: item.selected ? root.ink : root.light;
                     opacity: item.in-month ? 0.95 : 0;
                 }
             }
-            // Slint exposes no portable touch-pressure value. Press displacement
-            // gives a stable pressure proxy on both Android and desktop.
-            property <length> press-size: touch.pressed ? 15px + Math.min(28px,
-                (Math.abs(touch.mouse-x - touch.pressed-x) + Math.abs(touch.mouse-y - touch.pressed-y)) / 7) : 0px;
-            Light { active: touch.pressed; cx: touch.mouse-x; cy: touch.mouse-y; size: grid.press-size; }
-            touch := TouchArea {
-                clicked => {
+            WaterArea {
+                ripple(x,y,t) => { water.disturb(x,y,t); }
+                tap => {
+                    memo-input.clear-focus();
                     if self.mouse-x >= 0 && self.mouse-y >= 0 && self.mouse-x < self.width && self.mouse-y < self.height {
                         root.select-day(Math.floor(self.mouse-x * 7 / self.width)
                             + 7 * Math.floor(self.mouse-y * (root.days.length > 35 ? 6 : 5) / self.height));
@@ -194,83 +371,199 @@ export component MainWindow inherits Window {
         width: root.wide ? root.span - board.width - root.gap : board.width;
         height: root.wide ? board.height : root.info-h;
         y: root.wide ? board.y : board.y + board.height + root.gap;
-        property <length> pad: root.big ? 30px : 21px;
-        property <bool> stacked: root.wide && self.height > 350px;
-        Image { width: 100%; height: 100%; image-fit: fill;
-            source: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false); }
-        Image {
-            source: root.month-art; opacity: info.stacked ? 0.70 : 0.18;
-            visible: info.stacked || (info.height >= 112px && info.width >= (root.big ? 370px : 276px));
-            width: info.stacked ? parent.width * 0.8 : parent.width*0.41;
-            height: info.stacked ? parent.height * 0.49 : parent.height * 0.93;
-            x: info.stacked ? (parent.width - self.width)/2 : parent.width - self.width - 8px;
-            y: info.stacked ? parent.height*0.09 : (parent.height - self.height)/2;
-            image-fit: contain;
+        property <length> pad: self.width < 270px ? 13px : root.big ? 26px : root.compact ? 14px : 18px;
+        property <bool> stacked: root.wide && self.height >= (root.big ? 385px : root.compact ? 232px : 280px);
+        property <length> memo-y: self.height - editor.height - (root.big ? 21px : root.compact ? 10px : 14px);
+        property <length> line: root.big ? 25px : root.compact ? 17px : 20px;
+        property <length> top-inset: root.big ? 18px : root.compact ? 9px : 14px;
+        property <length> caption-y: stacked ? min(self.height * 0.55, memo-y - (root.big ? 180px : root.compact ? 120px : 144px)) : top-inset;
+        property <length> art-space: stacked ? caption-y - 6px : memo-y - reminder-line.height - 6px;
+        Dissolve { width: 100%; height: 100%; blend: root.blend;
+            first: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false,root.first-scene);
+            second: root.pane(parent.x,parent.y,self.width,self.height,board.rad,false,root.second-scene); }
+        // Darken the writing side only. The light and the painting can still
+        // pick up the water and snow beneath the opposite edge of the glass.
+        Rectangle {
+            x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+            border-radius: board.rad - 2px;
+            background: info.stacked ?
+                @linear-gradient(180deg,root.accent.with-alpha(0.09),#0712294d 72%,#11224727) :
+                @linear-gradient(105deg,#05132c60,#0a18352c 48%,root.accent.with-alpha(0.09));
         }
-        if info.stacked : Label {
-            x: info.pad; y: info.stacked ? parent.height * 0.08 : parent.height * 0.13;
-            width: info.stacked ? parent.width : parent.width * 0.50;
-            height: info.stacked ? parent.height * 0.18 : parent.height * 0.22;
-            text: root.month-symbol; color: #ffe4cc;
-            font-size: info.stacked ? 52px : (root.big ? 35px : 27px);
-            font-weight: 300; opacity: 0.84;
+        art := Rectangle {
+            // Measure the text using the actual system font. A long date,
+            // overlapping holidays or a narrow split view reduce the art first.
+            property <length> text-width: max(caption.preferred-width, title-label.preferred-width,
+                note.preferred-width, term-text.preferred-width + (root.big ? 52px : root.compact ? 36px : 41px));
+            property <length> room: parent.width - text-width - info.pad - 12px;
+            width: max(0px, min(info.stacked ? parent.width * 0.94 : min(parent.width * 0.49, room), info.art-space * 10/7));
+            visible: self.width >= 64px;
+            height: self.width * 0.7;
+            x: info.stacked ? (parent.width - self.width)/2 : parent.width - self.width - 5px;
+            y: (info.art-space - self.height)/2 + 5px;
+            Vignette { scene: root.first-scene; seconds: root.seconds; paint: root.paint; strength: 1 - root.blend; }
+            Vignette { scene: root.second-scene; seconds: root.seconds; paint: root.paint; strength: root.blend; }
         }
         caption := Label {
-            x: info.pad; width: parent.width - self.x*2;
-            y: info.stacked ? parent.height * 0.49 : parent.height*0.09;
-            height: info.stacked ? 32px : (root.wide ? 30px : 24px);
-            text: root.selected-date; font-size: root.big ? 19px : 14px;
-            color: #e4efff;
+            x: info.pad; y: info.caption-y; width: parent.width - self.x*2; height: info.line;
+            text: root.selected-date; font-size: root.big ? 18px : root.compact ? 13px : 14px;
+            color: #eef4ff; font-weight: 500;
         }
-        Label {
-            x: info.pad; y: info.stacked ? parent.height * 0.56 : parent.height * 0.25;
+        title-label := Label {
+            x: info.pad; y: caption.y + caption.height + (root.compact ? 0px : 2px);
             width: parent.width - self.x * 2;
-            height: info.stacked ? 70px : (root.wide ? 40px : 35px);
+            height: root.big ? 38px : root.compact ? 25px : 31px;
             overflow: elide;
-            text: root.focus-term; font-weight: 600;
-            font-size: Math.min(self.height*0.70, root.big ? 30px : 23px);
+            text: root.focus-term; font-weight: root.colorful ? 600 : 500;
+            font-size: root.big ? 30px : root.compact ? 20px : 23px;
         }
-        Label {
+        note := Label {
             x: info.pad; width: parent.width - self.x * 2;
-            y: info.stacked ? parent.height * 0.71 : parent.height * 0.43;
-            height: info.stacked ? parent.height * 0.15 : parent.height * 0.18;
-            wrap: word-wrap;
-            text: root.month-note; color: #f3e6dd;
-            font-size: root.big ? 15px : (root.short ? 11px : 12px);
+            y: title-label.y + title-label.height;
+            height: max(0px, min(upcoming.y - self.y, root.big ? 48px : root.compact ? 32px : 38px));
+            overflow: elide;
+            text: root.month-note; color: #fff6ed;
+            font-size: root.big ? 16px : (root.compact ? 11px : 13px);
         }
-        Label {
+        upcoming := Rectangle {
             x: info.pad; width: parent.width - self.x * 2;
-            y: info.stacked ? parent.height*0.89 : parent.height*0.68;
-            height: info.stacked ? 30px : (root.wide ? 24px : 18px);
-            text: root.term-time + "   ›"; color: #ffddc4;
-            font-size: root.big ? 17px : 13px;
-        }
-        Light { active: jump.pressed; cx: jump.mouse-x; cy: jump.mouse-y; size: 42px; }
-        jump := TouchArea { clicked => { root.jump-term(); } }
-        Rectangle {
-            x: info.pad; y: parent.height - (info.stacked ? 48px : 40px);
-            width: parent.width - info.pad * 2; height: root.short ? 32px : 38px;
-            border-radius: 12px; background: #ffffff18; border-width: 1px; border-color: #ffffff2a;
-            if root.memo-text == "" : Label {
-                x: 10px; y: 0; width: parent.width - 76px; height: parent.height;
-                text: "写下这一天"; color: #fff8f380; font-size: root.big ? 14px : 12px;
+            y: reminder-line.y - self.height;
+            height: root.big ? 30px : root.compact ? 21px : 25px;
+            Image {
+                x: 0; width: root.big ? 20px : root.compact ? 14px : 16px; height: self.width;
+                y: (parent.height - self.height)/2;
+                source: @image-url("term.svg"); colorize: root.light;
             }
-            memo-input := TextInput {
-                x: 10px; y: 0; width: parent.width - 76px; height: parent.height;
-                text: root.memo-text; font-family: "sans-serif"; font-size: root.big ? 14px : 12px;
-                color: #fff8f3; accepted => { root.save-memo(self.text); }
+            term-text := Label {
+                x: root.big ? 29px : root.compact ? 19px : 23px;
+                width: min(self.preferred-width + 2px, parent.width - self.x - 16px);
+                height: parent.height; text: root.term-time; color: root.light;
+                font-size: root.big ? 17px : root.compact ? 12px : 13px;
+                font-weight: 500; overflow: elide;
             }
-            Rectangle {
-                x: parent.width - 64px; y: 4px; width: 56px; height: parent.height - 8px;
-                border-radius: 9px; background: #ffd7bd38;
-                Label { text: "保存"; font-size: 12px; horizontal-alignment: center; }
-                TouchArea { clicked => { root.save-memo(memo-input.text); } }
+            Image {
+                x: term-text.x + term-text.width + 2px;
+                y: (parent.height - self.height)/2; width: root.big ? 18px : 14px; height: self.width;
+                source: @image-url("next.svg"); colorize: root.light;
             }
         }
-        if root.reminder != "" : Label {
-            x: info.pad; y: info.stacked ? parent.height - 74px : parent.height - 82px;
-            width: parent.width - info.pad * 2; height: 22px; text: root.reminder;
-            color: #ffe4cf; font-size: root.big ? 13px : 11px; overflow: elide;
+        reminder-line := Label {
+            x: info.pad; width: parent.width - self.x * 2;
+            height: root.reminder == "" ? 0px : root.big ? 23px : root.compact ? 17px : 19px;
+            y: info.memo-y - self.height - (root.compact ? 6px : root.big ? 9px : 7px);
+            text: root.reminder; color: #ffead5;
+            font-size: root.big ? 14px : root.compact ? 11px : 12px; overflow: elide;
+        }
+        WaterArea {
+            height: info.memo-y; y: 0;
+            ripple(x,y,t) => { water.disturb(x,y,t); }
+            tap => { memo-input.clear-focus(); root.jump-term(); }
         }
     }
+
+    // Keep one TextInput alive and preserve IME composition through rotations.
+    if root.keyboard : Rectangle {
+        background: #060e267d;
+        TouchArea { clicked => { memo-input.clear-focus(); } }
+        if editor.y > root.top + 41px : Rectangle {
+            x: editor.x - 6px; y: editor.y - 41px;
+            width: editor.width + 12px; height: editor.height + 47px;
+            border-radius: 27px;
+            background: @linear-gradient(155deg,root.accent.mix(#13223d,0.23),#172544 60%,#0f1c37);
+            border-width: 1px; border-color: root.light.with-alpha(0.34);
+            Label {
+                x: 20px; y: 2px; width: parent.width - 40px; height: 37px;
+                text: root.selected-date; color: #f6f9ff; font-size: 15px; font-weight: 500;
+            }
+        }
+    }
+    editor := Rectangle {
+        width: root.keyboard ? min(root.span, 580px) : info.width - 2*info.pad;
+        height: root.big ? 54px : root.compact ? 44px : 48px;
+        x: root.keyboard ? root.mx + (root.span - self.width)/2 : info.x + info.pad;
+        y: root.keyboard ? max(root.top, root.virtual-keyboard-position.y - self.height - 12px) : info.y + info.memo-y;
+        property <bool> show-pen: self.width >= 235px;
+        border-radius: self.height / 2;
+        background: root.keyboard ? @linear-gradient(168deg,#09172f,#253b5a) :
+            @linear-gradient(160deg, #050f267b, #10203b69 48%, root.accent.with-alpha(0.16));
+        border-width: 1px;
+        border-color: memo-input.has-focus ? root.light.with-alpha(0.85) :
+            @linear-gradient(155deg, #ffffff6c, #ffffff25 53%, root.light.with-alpha(0.57));
+        pen := Image {
+            visible: editor.show-pen;
+            x: root.big ? 20px : 15px; y: (parent.height - self.height)/2;
+            width: root.big ? 20px : 17px; height: self.width;
+            source: @image-url("pen.svg"); colorize: root.light;
+        }
+        WaterArea {
+            x: 0; y: 0; width: input-clip.x; height: 100%;
+            ripple(x,y,t) => { water.disturb(x,y,t); }
+            tap => { memo-input.focus(); }
+        }
+        input-clip := Rectangle {
+            x: editor.show-pen ? pen.x + pen.width + 10px : 14px; y: 0px; width: save-button.x - self.x - 8px; height: parent.height;
+            clip: true;
+            // The read-only preview can elide a whole glyph. Keep the same
+            // TextInput underneath for taps, selection and IME composition.
+            property <bool> editing: memo-input.has-focus || root.keyboard;
+            if !input-clip.editing : Label {
+                x: 0; width: parent.width; height: parent.height; horizontal-alignment: left;
+                text: memo-input.text == "" ? "写下这一天" : memo-input.text;
+                color: memo-input.text == "" ? #edf4ffca : #fff8f3;
+                overflow: elide; font-size: memo-input.font-size;
+            }
+            memo-input := TextInput {
+                property <length> offset;
+                // Retain the cursor even when Android temporarily removes
+                // focus while changing orientation or switching keyboards.
+                property <length> caret;
+                property <length> scroll: min(0px, max(parent.width - self.width,
+                    min(parent.width - caret - 4px, max(2px - caret, offset))));
+                x: input-clip.editing ? scroll : 0px;
+                width: max(parent.width, self.preferred-width + 4px);
+                height: parent.height; vertical-alignment: center;
+                single-line: true; text <=> root.memo-text;
+                font-family: "sans-serif"; font-size: root.big ? 18px : 15px;
+                color: input-clip.editing ? #fff8f3 : transparent;
+                selection-background-color: #527598; selection-foreground-color: white;
+                cursor-position-changed(pos) => {
+                    self.caret = pos.x;
+                    self.offset = self.scroll;
+                }
+                edited => { root.saved = false; }
+                accepted => { root.save(); }
+            }
+        }
+        save-button := Rectangle {
+            x: parent.width - self.width - 4px; y: 4px;
+            width: root.big ? 96px : editor.width >= 235px ? 78px : 60px;
+            height: parent.height - 8px;
+            border-radius: self.height/2;
+            background: @linear-gradient(155deg,
+                root.light.mix(white,1-root.paint).with-alpha(0.30 + 0.7*root.paint),
+                root.accent.with-alpha(0.16 + 0.84*root.paint) 78%,root.light.with-alpha(0.27 + 0.73*root.paint));
+            border-width: 1px;
+            border-color: @linear-gradient(165deg,#ffffffb8,#ffffff34 55%,root.light.with-alpha(0.72));
+            property <bool> tick: self.width >= 78px && (root.colorful || root.saved);
+            transform-scale: save-hit.pressed ? 0.94 : 1;
+            animate transform-scale { duration: 130ms; easing: ease-out; }
+            Image {
+                visible: parent.tick;
+                x: root.big ? 15px : 12px; y: (parent.height - self.height)/2;
+                width: root.big ? 20px : 17px; height: self.width;
+                source: @image-url("check.svg"); colorize: root.ink.mix(white,root.paint);
+            }
+            Label {
+                x: parent.tick ? (root.big ? 23px : 18px) : 0px; width: parent.width - self.x;
+                text: root.saved ? "完成" : "保存"; color: root.ink.mix(white,root.paint);
+                font-size: root.big ? 16px : 14px; font-weight: 600; horizontal-alignment: center;
+            }
+            save-hit := WaterArea {
+                x: -4px; y: -4px; width: parent.width + 8px; height: parent.height + 8px;
+                ripple(x,y,t) => { water.disturb(x,y,t); }
+                tap => { root.save(); }
+            }
+        }
+    }
+    water := Water {}
 }

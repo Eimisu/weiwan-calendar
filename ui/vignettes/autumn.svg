@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="168" viewBox="0 0 240 168">
+<defs>
+  <radialGradient id="evening"><stop stop-color="#ffea86"/><stop offset=".35" stop-color="#ff9d60"/><stop offset=".72" stop-color="#ff7975" stop-opacity=".55"/><stop offset="1" stop-color="#fb7287" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sail" x2=".9" y2=".55"><stop stop-color="#ffa747"/><stop offset=".48" stop-color="#ffe499"/><stop offset="1" stop-color="#fffee3"/></linearGradient>
+  <linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#704679"/><stop offset=".86" stop-color="#bf666b"/><stop offset="1" stop-color="#f29769"/></linearGradient>
+  <linearGradient id="lake"><stop stop-color="#b076a8" stop-opacity="0"/><stop offset=".48" stop-color="#ffc576"/><stop offset=".78" stop-color="#f98968"/><stop offset="1" stop-color="#da706a" stop-opacity="0"/></linearGradient>
+  <linearGradient id="maple" x2=".5" y2="1"><stop stop-color="#ffe069"/><stop offset=".51" stop-color="#ff7232"/><stop offset="1" stop-color="#cb3452"/></linearGradient>
+  <path id="leaf" d="M0 0L-10-3L-7-6L-14-14L-4-11L-3-15L0-24L4-11L14-15L9-6L14-4L2 0L1 7Z" fill="url(#maple)"/>
+  <g id="yacht">
+    <path d="M-34 0Q-16 3 35-1L23 8H-22Z" fill="#312044"/>
+    <path d="M0 0V-77" stroke="#371e3d" stroke-width="2"/>
+    <path d="M-3-71Q-27-46-33-7Q-18-12-3-7Z" fill="url(#sail)"/>
+    <path d="M3-57Q16-26 30-9L3-6Z" fill="#ffcca0"/>
+    <path d="M-1-77L-19-73L-1-69Z" fill="#f65b45"/>
+    <path d="M-30 2H27" stroke="#ffbd62" stroke-width="1.8"/>
+  </g>
+</defs>
+<ellipse cx="117" cy="77" rx="107" ry="74" fill="url(#evening)"/>
+<circle cx="97" cy="63" r="33" fill="#ffedaa"/>
+<path fill="#f39173" d="M25 95L47 73L59 78L81 61L103 78L120 72L127 79L159 47L168 58L183 53L220 92L160 110Z"/>
+<path fill="url(#ridge)" d="M22 92L37 81L44 83L68 72L78 76L97 89L115 82L136 99L158 77L187 63L199 70L222 94L183 109L88 107Z"/>
+<path d="M6 100L41 87L58 93L73 93L94 101L150 104L167 93L186 90L193 82L205 79L215 87L235 94L216 105L157 110L93 108Z" fill="#412e54"/>
+<path d="M8 108H228M25 113H212M22 120H222M59 127H231M28 135H174M73 141H220M51 149H141M101 153H174" fill="none" stroke="url(#lake)" stroke-width="3.4" stroke-linecap="round"/>
+<path d="M68 106H123M83 111H110M80 116H125M86 121H105M71 124H112M81 131H106M90 135H119M78 142H107M106 147H121" fill="none" stroke="#ffe598" stroke-width="2.6" stroke-linecap="round"/>
+<use xlink:href="#yacht" transform="translate(62 113) scale(.43)"/>
+<use xlink:href="#yacht" transform="translate(136 127)"/>
+<path fill="#f99775" opacity=".77" d="M112 138H161L138 141L159 143L119 146L140 149L120 154L133 149L108 146L133 143L119 142Z"/>
+<!-- Branch and autumn leaves -->
+<path d="M230 137Q204 94 203 49Q173 38 142 16M204 58Q178 37 156 55M205 63Q203 38 220 22" fill="none" stroke="#36233d" stroke-width="5" stroke-linecap="round"/>
+<path d="M225 131Q210 101 203 66M202 50Q155 25 150 22" stroke="#f58642" fill="none" stroke-width="1.6"/>
+<g>
+ <use xlink:href="#leaf" transform="translate(158 26) rotate(-50) scale(.86)"/><use xlink:href="#leaf" transform="translate(174 32) rotate(23)"/>
+ <use xlink:href="#leaf" transform="translate(168 38) rotate(-115) scale(.87)"/><use xlink:href="#leaf" transform="translate(187 37) rotate(-14) scale(.71)"/>
+ <use xlink:href="#leaf" transform="translate(214 41) rotate(6)"/><use xlink:href="#leaf" transform="translate(206 54) rotate(62)"/>
+ <use xlink:href="#leaf" transform="translate(179 48) rotate(-135) scale(.72)"/><use xlink:href="#leaf" transform="translate(197 53) rotate(-160) scale(.89)"/>
+ <use xlink:href="#leaf" transform="translate(216 63) rotate(126) scale(.68)"/><use xlink:href="#leaf" transform="translate(178 82) rotate(36) scale(.38)"/>
+ <use xlink:href="#leaf" transform="translate(185 119) rotate(126) scale(.48)"/><use xlink:href="#leaf" transform="translate(45 60) rotate(-57) scale(.58)"/>
+</g>
+<path d="M38 36Q46 34 50 39Q54 32 61 32M61 25Q68 24 72 28Q76 21 84 21" fill="none" stroke="#ffe0ac" stroke-width="1.7" stroke-linecap="round"/>
+</svg>

@@ -1,6 +1,23 @@
 # 未完日历
 
-以 Rust 和 Slint 实现的日历，采用液态玻璃、动态选日光晕和十二个月的中式意象。打开后直接进入日历，基础节日离线可用，官方休班安排在后台静默更新。
+未完日历用 Rust 和 Slint 实现，将八幅节气画景和液态玻璃日历结合在一起。打开应用即可浏览日历、查看节气和节日、为日期写备忘录。基础节日离线可用，官方休班安排在后台静默更新。
+
+## 节气画景
+
+壁纸随所选日期变化。从下表中的节气当天起采用对应画景，直到下一个切换节气。冬至的富士雪景会跨年保留到立春。切换壁纸时，玻璃里的倒影、选中日期的色彩和详情卡的小插画随之渐变。
+
+| 切换节气 | 画景与绘画风格 |
+| --- | --- |
+| 立春 | 巴黎塞纳河畔，印象派笔触 |
+| 春分 | 桂林漓江，青绿山水 |
+| 立夏 | 威尼斯拱廊与运河，暖赭色画布纹理 |
+| 夏至 | 阿尔卑斯山，复古旅行海报 |
+| 立秋 | 帆影与暮色，山水意象 |
+| 秋分 | 伦敦泰晤士河畔，水彩 |
+| 立冬 | 纽约天际线，装饰艺术 |
+| 冬至 | 富士山雪景，浮世绘木版画风格 |
+
+背景叠加随节气变化的雨雪、花叶、萤火与水面反光。点击右上角的「轻绘」或「彩绘」即可切换。默认的「轻绘」用小幅平面插画、细线和柔和的配色衬托日期与备忘录。「彩绘」保留更丰富的景物、色彩和局部动态。两档共用节气壁纸，应用会记住上次的选择。
 
 ## 节日与休班
 
@@ -22,18 +39,17 @@ Android 仅增加 INTERNET 普通权限，无运行时授权弹窗。桌面版�
 
 ## 备忘录与提醒
 
-- 详情卡底部可以为当前日期写下备忘录，保存后会在日期格内显示轻盈的小圆点标记。
-- 备忘录保存在应用私有目录，不上传到网络。打开日历时，若明天有备忘录、节日或休班安排，详情卡会用一句简短的自然语言提醒。
+- 点选日期后，在详情卡底部输入备忘录并点「保存」。保存后，日期格会显示小圆点。清空内容并保存可移除该日期的备忘录。
+- Android 软键盘打开时，输入框和保存键会抬到键盘上方。长文本会随光标横向滚动，横竖屏共用同一个输入框。每条备忘录最多可保存 180 个字符。
+- 备忘录保存在本地应用目录。详情卡会提示所选日期的次日备忘录、节日或休班安排，提醒显示在日历内。
 
 ## 设计与性能
 
-- 手机竖屏采用单栏卡片，横屏或窗口足够宽时切换双栏。布局直接依据可用窗口尺寸，并提供 Redmi K80 Pro 与 OPPO Pad 4 Pro 尺寸的离屏预览。安卓系统栏、安全区和触控效果仍需实机验证。
-- 液态玻璃使用双线性采样、圆润边缘折射、细微色散、方向高光和抗锯齿，中心保留轻微放大与柔和透光。每块玻璃最多约 24 万采样像素，壁纸和月令意象首次使用后缓存，触摸与选日不重算折射。
-- 界面有约 150 ms 选中和触控反馈动画。触摸反馈改为小型圆形光晕，按压位移作为跨设备的压力代理，避免出现大块白色方形底纹。日期文字位于玻璃层上方，确保清楚可读。
-- 十二种月份意象为梅、灯、桃、雨、荷、蝉、竹、桂、雁、菊、霜、雪。
+- 手机竖屏采用单栏卡片。横屏且窗口足够宽时切换双栏。布局依据窗口尺寸和系统安全区，详情卡根据文字所需空间缩放插画。
+- 液态玻璃保留圆角处的折射、细微色散和边缘高光，并在玻璃内压低雪地与雾气等亮部，帮助读清日期。画景和布局未变时，水波与选日动画可复用玻璃图层。
+- 轻触会产生向外扩散的水波，滑动时沿轨迹接连泛起小水波，随后逐渐消退。
 - 传统节日日期表仅 4,000 字节，不添加农历运行时依赖。年度节日和节气复用缓存，减少切月和选日时的重复计算。
 - JPEG 保持压缩嵌入，移除启动封面及相关逻辑。Release 开启面向体积的优化、Thin LTO、单个代码生成单元和符号裁剪。
-- 0.2.1 ARM64 测试 APK 会继续沿用体积优化、HTTPS 自动更新和 16 KB 页对齐配置。构建产物使用本机 Android debug keystore，仅适合测试安装。
 
 ## 本地预览
 
@@ -48,15 +64,16 @@ cargo run --bin preview
 cargo run --bin preview -- --date 2026-02-17 --output previews/spring-festival.png
 cargo run --bin preview -- --phone-landscape --date 2026-04-05
 cargo run --bin preview -- --wide --date 2027-02-06
+cargo run --bin preview -- --size 396x880 --date 2026-12-22 --colorful --output /tmp/weiwan-colorful.png
 cargo test --locked --offline
 cargo test --locked sync::tests::live_official_update_and_cache -- --ignored
 ```
 
-默认预览显示 2026 年圣诞节。三种设备布局分别输出到 `previews/redmi-k80-pro.png`、`previews/redmi-k80-pro-landscape.png` 和 `previews/oppo-pad-4-pro.png`。`previews/spring-festival.png` 展示春节休班。使用 `python3 tools/sky.py` 可更新两张原创背景。
+默认预览显示 2026 年圣诞节，使用「轻绘」。未指定 `--output` 时，默认尺寸、`--phone-landscape` 和 `--wide` 分别写入 `previews/redmi-k80-pro.png`、`previews/redmi-k80-pro-landscape.png` 和 `previews/oppo-pad-4-pro.png`。可在仓库根目录使用 `python3 tools/sky.py` 重新生成八幅画景的宽屏、竖屏和玻璃采样图片，脚本需要 NumPy 和 Pillow。
 
 ## Android
 
-Rust/Slint Android NativeActivity 入口已配置，已生成 ARM64 测试 APK：`dist/weiwan-calendar-arm64-test.apk`。最低 Android 版本为 API 26，目标 API 为 34。该 APK 使用本机生成的 Android debug keystore 签名，适合本地安装测试，不适合作为正式发布签名。正式发布时应改用你自己的发布密钥。
+当前源码版本为 0.2.2。Android 使用 NativeActivity，支持 ARM64，最低 API 为 26，目标 API 为 34。本地测试包位于 `dist/weiwan-calendar-arm64-test.apk`，使用 Android debug keystore 签名。正式发布需要使用发布密钥。
 
 Android 原生库按 16 KB ELF 页对齐方式链接，并静态链接 Skia 所需的 C++ 运行库。使用 Android NDK r30 或更新版本构建，可兼容采用 16 KB 内存页的 Android 设备。
 
@@ -66,7 +83,7 @@ Android 原生库按 16 KB ELF 页对齐方式链接，并静态链接 Skia 所�
 adb install -r dist/weiwan-calendar-arm64-test.apk
 ```
 
-0.2.0 已在 Android 15 ARM64 的 16 KB 内存页模拟器上通过安装、直接冷启动到日历和月份切换，崩溃日志为空。已验证 Android 后台获取并缓存当年及次年通知，手机横竖屏与平板横屏已目视检查。`tools/android-smoke.py` 可复现启动测试。Redmi K80 Pro 与 OPPO Pad 4 Pro 尚未实机验证。`previews/` 中的图片是离屏渲染预览。
+`tools/android-smoke.py` 可在 ARM64 Android 模拟器上验证安装、冷启动和切月。`previews/` 中的图片是离屏渲染预览。Redmi K80 Pro 与 OPPO Pad 4 Pro 尚未实机验证。
 
 ## 节气精度
 

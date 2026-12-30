@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="168" viewBox="0 0 240 168">
+<defs>
+  <radialGradient id="night"><stop stop-color="#f1959f"/><stop offset=".55" stop-color="#7366e9" stop-opacity=".8"/><stop offset="1" stop-color="#3c5fcf" stop-opacity="0"/></radialGradient>
+  <radialGradient id="torch"><stop stop-color="#fffedf"/><stop offset=".16" stop-color="#ffbd4f"/><stop offset="1" stop-color="#ea6b43" stop-opacity="0"/></radialGradient>
+  <linearGradient id="bronze" x2=".79" y2=".52"><stop stop-color="#fff6ae"/><stop offset=".5" stop-color="#79dbbb"/><stop offset="1" stop-color="#33768a"/></linearGradient>
+  <linearGradient id="stone" x2=".3" y2="1"><stop stop-color="#ffaa73"/><stop offset=".7" stop-color="#a26274"/><stop offset="1" stop-color="#402d60"/></linearGradient>
+  <linearGradient id="river"><stop stop-color="#9b70da" stop-opacity="0"/><stop offset=".47" stop-color="#f395bd"/><stop offset="1" stop-color="#3ba4f5" stop-opacity="0"/></linearGradient>
+</defs>
+<ellipse cx="127" cy="76" rx="111" ry="74" fill="url(#night)"/>
+<circle cx="92" cy="63" r="25" fill="#fff1d8"/>
+<path d="M16 108H28V92H36V81H43V84H50V66H53V61H60V64H67V100H87V70H99V76H105V67H112V55H122V79H181V72H195V57H205V69H211V97H225V117H16Z" fill="#5951a7"/>
+<path d="M12 108H33V94H48V75H70V83H96V93H127V88H159V93H176V79H184V86H200V80H216V100H227V118H13Z" fill="#2e2b62"/>
+<path fill="#272854" d="M63 115V68H69V54H73V47H77V38H80V47H84V54H87V68H92V115ZM176 116V60H181V52H191V61H196V116Z"/>
+<path d="M78 42V22" stroke="#b1c5ff" stroke-width="1.6"/>
+<path d="M75 48H82M73 53H84M70 58H87" stroke="#ffae78" stroke-width="2"/>
+<path d="M67 69V108M72 64V103M78 64V106M83 65V114M88 73V104M110 84V115M53 79V116M57 82V107M182 64V107M191 73V107M205 90V104" stroke="#fbbb8a" stroke-width="2" stroke-dasharray="3 4 1 5"/>
+<path d="M31 95V114M38 99V116M45 88V106M60 89V108M100 96V116M118 96V114M186 73V114M214 95V109" stroke="#82bdfb" stroke-width="2.4" stroke-dasharray="5 4"/>
+<path d="M12 117H228M25 122H220M47 131H194M19 136H227M59 142H175M77 151H156" stroke="url(#river)" stroke-linecap="round" stroke-width="3"/>
+<path d="M63 122H87M80 126H92M63 130H80M73 136H95M182 121H197M201 126H213M190 130H208M198 134H204M42 123H53" stroke="#ffb272" stroke-linecap="round" stroke-width="2"/>
+<!-- Liberty Island -->
+<path d="M106 140L116 133L119 113L166 113L168 132L181 141L165 147H114Z" fill="url(#stone)"/>
+<path d="M100 143L113 136H173L192 142L176 147L139 150Z" fill="#312746"/>
+<path d="M117 118H169M116 132H169" stroke="#f7ba82" stroke-width="2.4"/>
+<path d="M125 125H166" stroke="#402847" stroke-width="5" stroke-dasharray="3 4"/>
+<g fill="url(#bronze)" stroke="#214f6b" stroke-width="1.2" stroke-linejoin="round">
+  <path d="M108 39L114 37L123 58L131 66L126 79L116 60Z"/>
+  <path d="M129 65L138 61H148L162 72L158 88L162 115H120L128 92L120 81L119 66L126 58Z"/>
+  <path d="M135 48Q141 41 150 49L148 60L143 65L137 61Z"/>
+  <path d="M131 53L119 51L132 48L123 39L136 44L132 32L140 42L143 28L146 42L154 32L151 45L164 39L154 49L166 52L151 54Q143 46 131 53Z"/>
+</g>
+<path d="M121 114L153 68L152 80L139 103L155 89L160 114H148L152 104L143 114H130L140 93ZM128 72L137 83L131 88L124 80ZM137 54L147 54L145 57L142 55L138 57Z" fill="#285975"/>
+<path d="M124 65L141 79L151 69M135 111L153 81M131 55L129 61" stroke="#b5e2b6" stroke-width="2.8" fill="none"/>
+<path d="M158 68L171 63L174 87L157 92Z" fill="#28687a" stroke="#92ddb4" stroke-width="2"/>
+<path d="M173 78L165 83L164 92L175 88Z" fill="#8ad4ab"/>
+<path d="M102 31H117L114 36L113 44H107L106 36Z" fill="#d7d38f"/>
+<circle cx="109" cy="21" r="22" fill="url(#torch)"/>
+<path d="M107 29Q98 22 109 10Q107 17 114 16Q123 29 107 29Z" fill="#fff295"/>
+<path d="M106 29Q105 23 111 19Q110 22 114 23L112 29Z" fill="#fffde4"/>
+<circle cx="78" cy="22" r="1.8" fill="#ff9e80"/>
+<g fill="#fffde5"><circle cx="52" cy="50" r="1.4"/><circle cx="170" cy="29" r="1.3"/><circle cx="200" cy="36" r="1.7"/><circle cx="58" cy="26" r="1"/><circle cx="103" cy="45" r="1.4"/><path d="M185 14L186 20L191 21L186 22L185 28L184 22L179 21L184 20Z"/></g>
+<path d="M75 52L27 28M77 52L46 12M77 52L68 10M81 52L97 17M79 52L105 28" stroke="#eabd85" stroke-width="1.2" opacity=".45"/>
+</svg>

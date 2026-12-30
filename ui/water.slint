@@ -1,0 +1,65 @@
+export struct WavePoint { x: length, y: length, start: duration, tap: bool }
+
+// A drag leaves a spaced trail. Do not turn an excursion back to the starting
+// cell into a click, even when the release happens inside the TouchArea.
+export component WaterArea inherits TouchArea {
+    callback ripple(length, length, bool);
+    callback tap();
+    private property <length> last-x;
+    private property <length> last-y;
+    private property <bool> dragged;
+    function emit(tap: bool) {
+        last-x = self.mouse-x;
+        last-y = self.mouse-y;
+        root.ripple(self.absolute-position.x + last-x, self.absolute-position.y + last-y, tap);
+    }
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down {
+            dragged = false;
+            root.emit(true);
+        }
+    }
+    moved => {
+        if abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 12px {
+            dragged = true;
+        }
+        if abs(self.mouse-x - last-x) + abs(self.mouse-y - last-y) > 19px {
+            root.emit(false);
+        }
+    }
+    clicked => { if !dragged { root.tap(); } }
+}
+
+export component Water inherits Rectangle {
+    clip: true;
+    private property <WavePoint> empty: { x: 0px, y: 0px, start: -1s, tap: false };
+    private property <[WavePoint]> waves: [empty,empty,empty,empty,empty,empty,empty,empty];
+    private property <int> slot;
+    private property <duration> now;
+    private property <duration> until;
+    Timer {
+        running: root.now < root.until; interval: 16ms;
+        triggered => { root.now = animation-tick(); }
+    }
+    public function disturb(x: length, y: length, tap: bool) {
+        now = animation-tick();
+        until = now + 850ms;
+        waves[slot] = { x: x, y: y, start: now, tap: tap };
+        slot = mod(slot + 1, waves.length);
+    }
+    for wave in waves : Rectangle {
+        property <float> t: min(1, max(0, (root.now - wave.start) / (wave.tap ? 840ms : 540ms)));
+        property <float> spread: t * (2 - t);
+        visible: t < 1;
+        width: 25px + spread * (wave.tap ? 163px : 86px); height: self.width;
+        x: wave.x - self.width/2; y: wave.y - self.height/2;
+        opacity: (1-t)*(1-t) * (wave.tap ? 1 : 0.68);
+        // Paired light and dark fronts, fading into a second, smaller ring.
+        border-radius: self.width/2;
+        background: @radial-gradient(circle, #e5faff48, #cef5ff00 24%, #18375b25 35%,
+            #dbf9ff6a 38%, #a5e6ff00 41%, #b6f6ff00 54%, #102c5944 60%,
+            #e6feffa0 63%, #ace7ff26 65%, #c7f4ff00 70%);
+        border-width: 1px;
+        border-color: @linear-gradient(145deg, #ffffff97, #c7e8ff00 40%, #ffffff00 66%, #a1eaff88);
+    }
+}

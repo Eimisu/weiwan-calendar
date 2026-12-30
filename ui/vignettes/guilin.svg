@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="168" viewBox="0 0 240 168">
+<defs>
+  <radialGradient id="dawn"><stop stop-color="#fff8bd"/><stop offset=".46" stop-color="#7fdcc7" stop-opacity=".78"/><stop offset="1" stop-color="#54ceb5" stop-opacity="0"/></radialGradient>
+  <linearGradient id="far" x2="0" y2="1"><stop stop-color="#76b1ba"/><stop offset="1" stop-color="#d2f0d2"/></linearGradient>
+  <linearGradient id="middle" x2="0" y2="1"><stop stop-color="#337986"/><stop offset=".62" stop-color="#479fa0"/><stop offset="1" stop-color="#aeead0"/></linearGradient>
+  <linearGradient id="cliff" x2=".24" y2="1"><stop stop-color="#133c59"/><stop offset=".75" stop-color="#176370"/><stop offset="1" stop-color="#75bcae"/></linearGradient>
+  <linearGradient id="water"><stop stop-color="#3ba5b2" stop-opacity="0"/><stop offset=".44" stop-color="#f4e3aa"/><stop offset=".72" stop-color="#87decd"/><stop offset="1" stop-color="#358993" stop-opacity="0"/></linearGradient>
+  <radialGradient id="lantern"><stop stop-color="#fff2a9"/><stop offset=".25" stop-color="#ffb158"/><stop offset="1" stop-color="#ff9d54" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="120" cy="80" rx="116" ry="78" fill="url(#dawn)"/>
+<circle cx="104" cy="55" r="21" fill="#ffaf74"/>
+<path d="M32 107Q44 64 61 79Q70 50 82 68Q89 75 92 95C107 93 99 68 116 71Q130 30 138 62L152 78Q170 23 193 63L210 104Q149 112 32 107Z" fill="url(#far)"/>
+<path d="M37 107C64 93 64 43 79 47C94 52 88 90 111 108M110 109Q118 103 125 91Q133 61 140 62C152 56 150 88 163 88L177 112Z" fill="url(#middle)"/>
+<path d="M115 109C142 107 152 56 155 39C156 32 160 32 162 26Q173 13 181 36Q189 44 187 66Q190 85 204 106L170 114Z" fill="url(#cliff)"/>
+<path d="M155 39Q152 76 144 89L153 79L155 66L157 68L163 38L165 28Z" fill="#89d5b2" opacity=".69"/>
+<path d="M167 39L162 67L162 61L156 94L167 85L166 73L172 58L172 34Z" fill="#8fc9bf" opacity=".32"/>
+<path d="M12 110C33 103 24 82 43 71C47 57 48 38 60 38Q68 34 76 69Q85 110 102 113Q48 119 12 110Z" fill="url(#cliff)"/>
+<path d="M60 39L58 66L64 58L69 76L73 69L67 45ZM54 58L42 92L50 85Z" fill="#6bc6b2" opacity=".61"/>
+<path d="M144 112Q177 107 184 83Q200 43 210 82C212 95 222 105 235 109Q211 123 144 112Z" fill="url(#cliff)"/>
+<g fill="none" stroke-linecap="round">
+  <path d="M31 97Q66 88 103 95T181 91M61 104Q90 99 140 101M129 76Q159 70 205 73" stroke="#e0f9e7" opacity=".57" stroke-width="1.4"/>
+  <path d="M22 113H228M40 117H183M35 126H86M198 121H214M38 133H154M79 138H208M95 145H168M60 148H96M125 155H163" stroke="url(#water)" stroke-width="2.6"/>
+  <path d="M69 113H116M91 119H130M99 123H112M84 129H123M95 135H113M116 148H137M93 154H118" stroke="#f6ebae" stroke-width="1.6"/>
+</g>
+<!-- Egrets in the pass -->
+<path fill="#fffde4" d="M105 48Q116 47 122 52Q127 43 142 43Q129 46 124 56L120 56Q117 51 105 48M83 27Q95 25 101 32Q108 24 118 25Q106 28 102 36L99 36Q95 29 83 27M42 55Q52 47 60 51Q61 44 72 41Q63 46 62 54Q54 51 42 55"/>
+<!-- Bamboo raft, low canopy, fisherman's straw hat and pole -->
+<g fill="#102e44" stroke-linecap="round">
+  <path d="M89 124Q124 130 188 124Q201 123 207 117Q203 129 178 131H112Q98 131 89 124Z"/>
+  <path d="M118 125Q120 111 130 110H147Q155 113 155 125Z" fill="#dd8c50"/>
+  <path d="M119 125Q123 105 133 115L137 125ZM150 125Q146 107 138 112Q150 110 154 125Z"/>
+  <path d="M163 126L165 112L160 103L164 99L172 102L173 111L170 113L175 125H171L167 117L166 126Z"/>
+  <circle cx="166" cy="97" r="4"/>
+  <path d="M156 97L166 90L176 96Z" fill="#fff2c2"/>
+  <path d="M166 103L172 108L181 103M166 109L177 99" fill="none" stroke="#102e44" stroke-width="2.7"/>
+  <path d="M190 82L158 138M110 125V107L116 105" stroke="#1c3040" fill="none" stroke-width="1.8"/>
+  <path d="M165 103L169 111L159 115" stroke="#fc9454" fill="none" stroke-width="2.4"/>
+</g>
+<circle cx="116" cy="111" r="17" fill="url(#lantern)"/><rect x="113" y="107" width="6" height="8" rx="2" fill="#fff6b8"/>
+<path d="M113 135H122M109 140H119M130 145H146M108 148H114" fill="none" stroke="#ffcf82" stroke-width="2.1" stroke-linecap="round"/>
+<path d="M17 110Q41 73 49 49Q55 36 62 40M140 86Q154 62 156 38Q165 9 181 34M91 137H122" fill="none" stroke="#e4c580" stroke-width="1.3"/>
+</svg>

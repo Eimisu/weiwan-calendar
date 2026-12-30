@@ -1,6 +1,6 @@
 [package]
 name = "weiwan-calendar"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 default-run = "weiwan-calendar"
 build = "build.rs"
@@ -59,6 +59,8 @@ theme = "@android:style/Theme.DeviceDefault.NoActionBar"
 name = "android.app.NativeActivity"
 config_changes = "orientation|screenSize|keyboardHidden"
 orientation = "unspecified"
+# A fresh calendar has no active editor, even after replacing an open APK.
+window_soft_input_mode = "stateHidden"
 exported = true
 
 [[package.metadata.android.application.activity.meta_data]]

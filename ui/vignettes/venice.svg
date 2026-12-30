@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="168" viewBox="0 0 240 168">
+<defs>
+  <radialGradient id="sunset"><stop stop-color="#fff4c7"/><stop offset=".5" stop-color="#ffa678" stop-opacity=".78"/><stop offset="1" stop-color="#f5cc93" stop-opacity="0"/></radialGradient>
+  <linearGradient id="stone" x2=".12" y2="1"><stop stop-color="#ffefc5"/><stop offset=".82" stop-color="#e39767"/><stop offset="1" stop-color="#935263"/></linearGradient>
+  <linearGradient id="copper"><stop stop-color="#fff0bc"/><stop offset=".25" stop-color="#89ccae"/><stop offset=".7" stop-color="#287882"/><stop offset="1" stop-color="#294560"/></linearGradient>
+  <linearGradient id="lagoon"><stop stop-color="#57c5c3" stop-opacity="0"/><stop offset=".46" stop-color="#ffe8a6"/><stop offset=".68" stop-color="#41bfba"/><stop offset="1" stop-color="#45b9bd" stop-opacity="0"/></linearGradient>
+  <g id="salute">
+    <path fill="url(#stone)" d="M-24 0V-38H24V0Z"/>
+    <path d="M-21-32V-8M-11-32V-8M11-32V-8M21-32V-8" stroke="#85434d" stroke-width="4" stroke-linecap="round"/>
+    <path d="M-26-39C-26-63-13-71 0-75C16-71 26-58 26-39Z" fill="url(#copper)"/>
+    <path d="M-16-39Q-16-65 0-74Q16-63 16-39M0-74V-39" stroke="#f7d496" stroke-width="1.2" fill="none"/>
+    <path d="M-28-38H28M-4-75V-82H4V-75Z" stroke="#674559" fill="#ffc674" stroke-width="3"/>
+    <path d="M0-93V-83M-4-89H4" stroke="#ffe7a4" stroke-width="1.6"/>
+    <path d="M-15 0V-13L0-28L15-13V0Z" fill="#fff1cf"/><path d="M-6 0V-10A6 6 0 0 1 6-10V0Z" fill="#8b4650"/>
+    <path d="M-28-34H28M-20-12L0-30L20-12" fill="none" stroke="#fbd48e" stroke-width="2.3"/>
+  </g>
+</defs>
+<ellipse cx="123" cy="79" rx="115" ry="73" fill="url(#sunset)"/>
+<circle cx="78" cy="68" r="22" fill="#fff9dd"/>
+<path d="M20 101L35 89L47 92L59 84L73 92L91 89L101 75L126 86L168 87L186 76L198 87L217 98V109H20Z" fill="#e77766" opacity=".61"/>
+<path d="M25 107L38 94H60V88H66V92H73V68L79 54L85 68V100H104V87H142V111Z" fill="#965265"/>
+<path d="M72 73H86M75 69H83M35 102H65" stroke="#ffcc87" stroke-width="2" stroke-dasharray="2 3"/>
+<use xlink:href="#salute" transform="translate(109 106) scale(.63)"/>
+<use xlink:href="#salute" transform="translate(172 108) scale(.81)"/>
+<use xlink:href="#salute" transform="translate(139 109)"/>
+<path d="M39 109H212M19 113H192M62 121H218M45 131H201M25 141H120M92 148H201M137 154H182" stroke="url(#lagoon)" stroke-width="3" stroke-linecap="round"/>
+<path d="M57 112H82M67 117H98M55 123H88M73 128H96M51 134H72M103 141H142M110 147H126" stroke="#ffda8a" stroke-width="1.9" stroke-linecap="round"/>
+<!-- Painted mooring posts -->
+<path fill="#ffebcc" d="M200 124V66L205 56L210 66V124ZM216 118V82L220 74L224 82V118Z"/>
+<path d="M200 123L210 113V104L200 114ZM200 106L210 96V87L200 97ZM200 89L210 79V70L200 80ZM216 115L224 107V100L216 108ZM216 101L224 93V86L216 94Z" fill="#db5452"/>
+<path d="M199 65L205 53L211 65ZM215 82L220 71L225 82Z" fill="#fabb52"/>
+<path d="M199 68H211M215 84H225M198 124H212M215 118H225" stroke="#20354b" stroke-width="3"/>
+<!-- Gondola -->
+<path fill="#132a43" d="M37 104Q41 118 64 123Q137 138 179 114Q187 110 187 100L191 99Q191 134 126 137Q51 138 37 104Z"/>
+<path fill="none" stroke="#fcb95e" stroke-width="2.3" d="M49 119Q103 145 179 117"/>
+<path fill="#efd8aa" d="M37 111L33 99L31 90Q39 87 41 94L36 94L38 98H44V101H38L40 105H45V108H41L42 113Z"/>
+<path d="M79 126L77 112L85 111L91 119H111L119 114L122 126Z" fill="#ce4148"/>
+<path d="M75 125L78 113L89 124H111L122 115" stroke="#ffb06c" stroke-width="2" fill="none"/>
+<g fill="#152a43">
+  <path d="M142 125L148 110L145 97L152 95L158 107L161 124H157L152 114L147 126Z"/>
+  <circle cx="146" cy="91" r="4.4"/>
+  <path d="M134 92L140 89L141 84H150L151 89L158 90Z" fill="#ffca7d"/>
+  <path d="M144 100L140 111L155 102L167 107" stroke="#14253b" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+  <path d="M146 102L155 99M147 107L157 104" stroke="#f9e7ba" stroke-width="2"/>
+  <path d="M134 94L187 139" stroke="#402d3b" stroke-width="2.5"/>
+  <path d="M178 135L193 145L188 146L176 136Z"/>
+</g>
+<path d="M44 44Q52 42 57 49Q61 40 70 39M75 26Q84 24 90 31Q95 25 101 26" fill="none" stroke="#fff4d0" stroke-width="2" stroke-linecap="round"/>
+</svg>

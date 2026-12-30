@@ -1,0 +1,110 @@
+// These highlights follow the same centered cover crop as the landscape.
+// The small moving layers leave the blurred refraction maps cached.
+component SkyLayer inherits Rectangle {
+    in property <bool> wide;
+    in property <float> seconds;
+    in property <float> paint;
+    out property <float> intensity: 0.67 + 0.33 * paint;
+    clip: true;
+    private property <float> aspect: wide ? 1920 / 1358 : 0.45;
+    out property <length> sky-w: max(self.width, self.height * aspect);
+    out property <length> sky-h: sky-w / aspect;
+    out property <length> left: (self.width - sky-w)/2;
+}
+
+export component Sky inherits SkyLayer {
+    for i in 2 : Rectangle {
+        property <angle> phase: root.seconds * 17deg + i * 180deg;
+        width: root.sky-w * 0.64; height: root.sky-h * 0.23;
+        x: root.left + root.sky-w * (i * 0.55 - 0.06 + 0.09 * Math.sin(phase));
+        y: root.sky-h * (0.003 + i * 0.045 + 0.023 * Math.cos(phase));
+        background: @radial-gradient(circle, i == 0 ? #91f7ff52 : #ffe2b555, #ffffff00 70%);
+        opacity: 0.6 + 0.35 * Math.cos(phase);
+    }
+    for i in (root.wide ? 38 : 24) : Rectangle {
+        property <angle> phase: root.seconds * (36deg + mod(i, 7)*8deg) + i*137deg;
+        width: mod(i, 4) == 0 ? 2px : 1.3px; height: self.width; border-radius: self.width/2;
+        x: root.width * mod(i*0.618 + 0.11, 1);
+        y: root.sky-h * mod(i*0.137 + 0.02, 0.34);
+        background: #fff7db; opacity: root.intensity * (0.45 + 0.43 * Math.sin(phase));
+    }
+}
+
+export component Atmosphere inherits SkyLayer {
+    in property <int> term;
+    in property <int> season;
+    in property <int> dial-time;
+    in property <float> strength: 1;
+    private property <length> tower-x: self.left + self.sky-w * (self.wide ? 0.405 : 0.535);
+    private property <bool> rain: term == 3 || term == 6 || term == 7;
+    private property <bool> snow: term >= 20 || term <= 1;
+    private property <bool> firefly: term >= 8 && term <= 13;
+    private property <bool> frost: term >= 18 && term <= 19;
+
+    // The clock, mast and lights are positioned in the artboard coordinates
+    // used by tools/cities.py, independent of display scale and orientation.
+    if root.season == 5 : Rectangle {
+        x: root.tower-x; y: root.sky-h * 0.165; width: 0px; height: 0px;
+        for i in 3 : Rectangle {
+            width: max(1px, root.sky-h * (i == 2 ? 0.001 : 0.0025));
+            height: root.sky-h * (i == 0 ? 0.012 : 0.017);
+            x: -self.width/2; y: -self.height;
+            transform-origin: { x: self.width/2, y: self.height };
+            transform-rotation: root.dial-time * 1turn / (i == 0 ? 43200 : i == 1 ? 3600 : 60);
+            background: i == 2 ? #ce5c32 : #2a1f3b;
+            opacity: root.strength;
+        }
+    }
+    if root.season == 0 || root.season == 6 : Rectangle {
+        width: 15px; height: 15px; x: root.tower-x - self.width/2;
+        y: root.sky-h * 0.044 - self.height/2;
+        background: @radial-gradient(circle, #fffdf7, root.season == 6 ? #ff724ed4 : #ffdf90da, #ffb46400 65%);
+        opacity: root.strength * (0.52 + 0.46 * Math.cos(root.seconds*165deg));
+    }
+    for i in (root.season == 0 ? 12 : 0) : Rectangle {
+        property <float> t: mod(i*0.38197 + 0.05, 1);
+        x: root.tower-x + root.sky-h * (mod(i,2) == 0 ? -1 : 1) * (0.003 + 0.006*t + 0.078*t*t*t) - self.width/2;
+        y: root.sky-h * (0.074 + 0.312*t) - self.height/2;
+        width: 8px; height: 8px;
+        background: @radial-gradient(circle, #fffceb, #ffcf7655 29%, #ffcf7600 70%);
+        opacity: root.strength * max(0, Math.cos(root.seconds * 218deg + i*101deg));
+    }
+    // A short meteor crosses the summer night once every twelve seconds.
+    if root.season == 3 : Rectangle {
+        property <float> t: min(1, mod(root.seconds + 0.3, 12) / 1.35);
+        width: root.sky-w * 0.17; height: 1.5px;
+        x: root.left + root.sky-w * (0.74 - 0.49*t);
+        y: root.sky-h * (0.018 + t*0.19);
+        transform-rotation: -23deg;
+        background: @linear-gradient(90deg,#ffffee,#b7f4ff55 20%,#a9dcff00);
+        opacity: root.strength * Math.sin(t*180deg);
+    }
+    for i in (root.wide ? 46 : 32) : Rectangle {
+        property <float> seed: mod(i * 0.61803, 1);
+        property <float> speed: root.rain ? 0.42 : root.firefly ? 0.058 : 0.073;
+        property <float> t: mod(i * 0.373 + root.seconds * speed * (0.68 + seed), 1);
+        property <angle> phase: i * 51deg + t * 2turn;
+        property <bool> round: root.snow || root.firefly || root.frost;
+        width: root.firefly ? 14px + seed*10px : root.rain ? 1px : round ? 1.6px + seed*2.3px : 3px + seed*2px;
+        height: root.rain ? 11px + seed*9px : round ? self.width : self.width * (1.2 + 0.9 * Math.cos(phase));
+        border-radius: min(self.width,self.height)/2;
+        x: root.width * (0.02 + seed * 0.96) + (root.rain ? -t*38px : Math.sin(phase)*18px);
+        y: root.height * (root.firefly ? 0.84 - t*0.82 : t);
+        transform-rotation: root.rain ? 12deg : round ? 0deg : 39deg + Math.sin(phase)*65deg;
+        // A single draw per firefly avoids an off-screen opacity layer per light.
+        background: root.firefly ? @radial-gradient(circle, #ffffcc, #fff7a4 8%, #ffe48565 15%, #ffdd7500 65%) :
+            root.rain || root.snow || root.frost ? #ebf9ff :
+            root.season < 2 ? #ffd4df : #ffbd6b;
+        opacity: root.strength * root.intensity * min(1, t*9, (1-t)*9) * (root.rain ? 0.35 : root.firefly ? 0.61 + 0.35*Math.sin(phase) : 0.76);
+    }
+    // Short glints travel laterally through the reflection, at different speeds.
+    for i in (root.season == 7 ? 0 : 22) : Rectangle {
+        property <angle> phase: root.seconds * (34deg + mod(i, 5)*10deg) + i*137deg;
+        width: 7px + mod(i*13, 34)*1px; height: 1.2px;
+        x: root.width * mod(i*0.382 + 0.15, 1) + 17px * Math.sin(phase);
+        property <float> water: root.season == 0 || root.season == 2 || root.season == 5 || root.season == 6 ? 0.53 : 0.76;
+        y: root.sky-h * (water + mod(i * 0.073, 1 - water));
+        background: @linear-gradient(90deg, #ffffff00, #ffebc7, #ffffff00);
+        opacity: root.strength * root.intensity * (0.23 + 0.21 * Math.cos(phase));
+    }
+}

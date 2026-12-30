@@ -1,7 +1,18 @@
-"""Generate the two original dusk landscapes. Only needed to edit the artwork."""
-from PIL import Image,ImageFilter
+"""Rebuild the embedded wallpapers and matching low-resolution refraction maps."""
+from pathlib import Path
+from PIL import Image, ImageFilter
 import numpy as np
+
+if __package__:
+    from .cities import CITIES, paint_city
+    from .landscapes import alps, fuji, guilin
+else:
+    from cities import CITIES, paint_city
+    from landscapes import alps, fuji, guilin
+
+
 def paint(name,w,h):
+    """Preserve the original sunlit ridges for the start of autumn."""
     rng=np.random.default_rng(20261215)
     y,x=np.mgrid[:h,:w].astype(np.float32)
     y/=h;x/=w
@@ -69,6 +80,26 @@ def paint(name,w,h):
     im=Image.fromarray(np.clip(rgb,0,255).astype('uint8'))
     im.save('ui/'+name+'.jpg',quality=94,subsampling=0)
     im.resize((w//4,h//4)).filter(ImageFilter.GaussianBlur(4)).save('ui/'+name+'-soft.jpg',quality=95)
-    im.thumbnail((460,680));im.save('target/'+name+'.png')
-paint('dusk',1080,2400)
-paint('wide',1920,1358)
+
+LANDSCAPES = {"chunfen": guilin, "xiazhi": alps, "dongzhi": fuji}
+FORMATS = ((756, 1680, ""), (1440, 1018, "-wide"))
+
+
+def draw_landscapes():
+    for season, draw in LANDSCAPES.items():
+        for width, height, orientation in FORMATS:
+            image = draw(width, height)
+            name = "ui/seasons/" + season + orientation
+            image.save(name + ".jpg", quality=86, optimize=True)
+            soft = image.resize((width // 4, height // 4)).filter(ImageFilter.GaussianBlur(2.6))
+            soft.save(name + "-soft.jpg", quality=94)
+
+
+if __name__ == "__main__":
+    Path("ui/seasons").mkdir(exist_ok=True)
+    paint("dusk", 1080, 2400)
+    paint("wide", 1920, 1358)
+    draw_landscapes()
+    for season in CITIES:
+        for w, h, suffix in FORMATS:
+            paint_city("seasons/" + season + suffix, w, h, season)

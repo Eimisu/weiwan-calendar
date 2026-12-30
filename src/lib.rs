@@ -1,11 +1,11 @@
-use chrono::{DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, Timelike, Utc};
 use slint::{Model, ModelRc, VecModel};
 slint::include_modules!();
 pub mod glass;
 mod holidays;
 mod memos;
 mod sync;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 const TERMS: [(u32, u32, &str); 24] = [
     (1, 5, "小寒"),
     (1, 20, "大寒"),
@@ -76,44 +76,21 @@ fn term_exact(dates: &[NaiveDate; 24], date: NaiveDate) -> Option<&'static str> 
         .enumerate()
         .find_map(|(index, (_, _, name))| (dates[index] == date).then_some(*name))
 }
-pub fn month_mood(month: u32) -> (&'static str, &'static str) {
-    match month {
-        1 => ("梅", "梅影初动"),
-        2 => ("灯", "灯火照春"),
-        3 => ("桃", "桃枝向暖"),
-        4 => ("雨", "细雨入檐"),
-        5 => ("荷", "荷风初起"),
-        6 => ("蝉", "蝉声渐远"),
-        7 => ("竹", "竹影清凉"),
-        8 => ("桂", "桂香在途"),
-        9 => ("雁", "雁字向南"),
-        10 => ("菊", "菊色入秋"),
-        11 => ("霜", "霜意渐深"),
-        _ => ("雪", "雪落有声"),
-    }
-}
-thread_local! {
-    static MONTH_ART: [slint::Image; 12] = {
-        [
-            include_bytes!("../ui/month-01.svg").as_slice(),
-            include_bytes!("../ui/month-02.svg").as_slice(),
-            include_bytes!("../ui/month-03.svg").as_slice(),
-            include_bytes!("../ui/month-04.svg").as_slice(),
-            include_bytes!("../ui/month-05.svg").as_slice(),
-            include_bytes!("../ui/month-06.svg").as_slice(),
-            include_bytes!("../ui/month-07.svg").as_slice(),
-            include_bytes!("../ui/month-08.svg").as_slice(),
-            include_bytes!("../ui/month-09.svg").as_slice(),
-            include_bytes!("../ui/month-10.svg").as_slice(),
-            include_bytes!("../ui/month-11.svg").as_slice(),
-            include_bytes!("../ui/month-12.svg").as_slice(),
-        ]
-        .map(|svg| slint::Image::load_from_svg_data(svg).expect("valid monthly illustration"))
-    };
-}
-pub fn month_art(month: u32) -> slint::Image {
-    MONTH_ART.with(|art| art[(month - 1) as usize].clone())
-}
+const MONTH_NOTES: [&str; 12] = [
+    "梅影初动",
+    "灯火照春",
+    "桃枝向暖",
+    "细雨入檐",
+    "荷风初起",
+    "蝉声渐远",
+    "竹影清凉",
+    "桂香在途",
+    "雁字向南",
+    "菊色入秋",
+    "霜意渐深",
+    "雪落有声",
+];
+
 struct YearData {
     terms: [NaiveDate; 24],
     events: Vec<holidays::Event>,
@@ -139,6 +116,12 @@ fn year_data(year: i32) -> Rc<YearData> {
         data
     })
 }
+// A scene begins on the civil date of its solar term, including the
+// winter-solstice scene that spans New Year until the start of spring.
+fn active_term(dates: &[NaiveDate; 24], date: NaiveDate) -> usize {
+    (dates.partition_point(|day| *day <= date) + 23) % 24
+}
+
 fn next_term(date: NaiveDate) -> (NaiveDate, &'static str) {
     for year in [date.year(), date.year() + 1] {
         let data = year_data(year);
@@ -193,6 +176,68 @@ fn selected_day(ui: &MainWindow) -> u32 {
         .map(|d| d.day as u32)
         .unwrap_or(1)
 }
+// The narrowest layout has space for two short lines beside the scene.
+// Never abbreviate a cross-month span or lose a coinciding holiday.
+fn day_note(
+    month: u32,
+    title: &str,
+    tradition: Option<&str>,
+    schedule: Option<holidays::Schedule>,
+) -> String {
+    let Some(s) = schedule else {
+        return tradition
+            .unwrap_or(MONTH_NOTES[(month - 1) as usize])
+            .to_owned();
+    };
+    if s.badge == 2 {
+        return format!("{}调休 · 今天补班", s.name);
+    }
+    let days = (s.end - s.start).num_days() + 1;
+    let start = format!("{}月{}日", s.start.month(), s.start.day());
+    let period = if days == 1 {
+        format!("{start} · 休1天")
+    } else if s.start.month() == s.end.month() {
+        format!("{start}—{}日 · {days}天", s.end.day())
+    } else {
+        format!("{start}—{}月{}日 · {days}天", s.end.month(), s.end.day())
+    };
+    match tradition {
+        Some(note) if s.name.starts_with(title.trim_end_matches('节')) => {
+            format!("{note}\n{period}")
+        }
+        Some(note) => format!("{} · {note}\n{period}", s.name),
+        None if title == s.name => period,
+        None => format!("{}\n{period}", s.name),
+    }
+}
+
+fn next_day_reminder(date: NaiveDate) -> String {
+    let tomorrow = date + Duration::days(1);
+    if memos::has(tomorrow) {
+        return format!("明天记得：{}", memos::get(tomorrow));
+    }
+    let tomorrow_event = year_data(tomorrow.year())
+        .events
+        .iter()
+        .find(|event| event.date == tomorrow)
+        .map(|event| event.name);
+    match (tomorrow_event, holidays::schedule(tomorrow)) {
+        (Some(name), Some(s)) if s.badge == 2 => format!("明天是{name}，需要补班。"),
+        (Some(name), _) => format!("明天是{name}，给自己留一点从容。"),
+        (None, Some(s)) if s.badge == 2 => "明天需要补班，今晚早点准备。".to_owned(),
+        (None, Some(s)) if s.start == tomorrow => {
+            format!("明天开始{}，愿你安排得轻松些。", s.name)
+        }
+        (None, Some(s)) if s.end == tomorrow => format!("明天是{}最后一天。", s.name),
+        (None, Some(s)) => format!(
+            "明天是{}第{}天。",
+            s.name,
+            (tomorrow - s.start).num_days() + 1
+        ),
+        (None, None) => String::new(),
+    }
+}
+
 /// Populate both the live UI and offscreen previews through the same code path.
 pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate) {
     let data = year_data(y);
@@ -207,9 +252,6 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
         ["一", "二", "三", "四", "五", "六", "日"][date.weekday().num_days_from_monday() as usize];
     ui.set_year(y);
     ui.set_month(m as i32);
-    let (symbol, note) = month_mood(m);
-    ui.set_month_symbol(symbol.into());
-    ui.set_month_art(month_art(m));
     ui.set_selected_date(format!("{}月{}日 · 星期{}", m, day, wd).into());
     let events: Vec<_> = data
         .events
@@ -218,7 +260,13 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
         .collect();
     let term = term_exact(&data.terms, date);
     let schedule = holidays::schedule(date);
-    ui.set_memo_text(memos::get(date).into());
+    ui.invoke_show_term(active_term(&data.terms, date) as i32);
+    // A background holiday refresh must not replace a draft on the same day.
+    let memo_date = date.to_string();
+    if ui.get_memo_date() != memo_date.as_str() {
+        ui.set_memo_date(memo_date.into());
+        ui.set_memo_text(memos::get(date).into());
+    }
     let mut titles: Vec<&str> = events.iter().map(|event| event.name).collect();
     if let Some(term) = term {
         if !titles.contains(&term) {
@@ -230,57 +278,13 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
     } else {
         titles.join(" · ")
     };
-    ui.set_focus_term(title.into());
-    let mut details = Vec::new();
-    if let Some(event) = events
+    let tradition = events
         .iter()
         .find(|event| event.kind == holidays::Kind::Traditional)
-    {
-        details.push(event.note.to_owned());
-    }
-    if let Some(s) = schedule {
-        if s.badge == 2 {
-            details.push(format!("{}调休 · 今天补班", s.name));
-        } else {
-            details.push(format!(
-                "{} · {}月{}日—{}月{}日（{}天）",
-                s.name,
-                s.start.month(),
-                s.start.day(),
-                s.end.month(),
-                s.end.day(),
-                (s.end - s.start).num_days() + 1
-            ));
-        }
-    }
-    let tomorrow = date + Duration::days(1);
-    let tomorrow_event = year_data(tomorrow.year())
-        .events
-        .iter()
-        .find(|event| event.date == tomorrow)
-        .map(|event| event.name);
-    let reminder = if memos::has(tomorrow) {
-        format!("明天记得：{}", memos::get(tomorrow))
-    } else if let Some(name) = tomorrow_event {
-        format!("明天是{}，给自己留一点从容。", name)
-    } else if let Some(s) = holidays::schedule(tomorrow) {
-        if s.badge == 1 {
-            format!("明天开始{}，愿你安排得轻松些。", s.name)
-        } else {
-            "明天需要补班，今晚早点准备。".to_owned()
-        }
-    } else {
-        String::new()
-    };
-    ui.set_reminder(reminder.into());
-    ui.set_month_note(
-        if details.is_empty() {
-            note.to_owned()
-        } else {
-            details.join("\n")
-        }
-        .into(),
-    );
+        .map(|event| event.note);
+    ui.set_month_note(day_note(m, &title, tradition, schedule).into());
+    ui.set_focus_term(title.into());
+    ui.set_reminder(next_day_reminder(date).into());
     let (upcoming, name) = next_term(date);
     ui.set_term_time(
         format!(
@@ -295,14 +299,30 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
     ui.set_days(ModelRc::new(VecModel::from(preview_days(y, m, day, today))));
     sync::request(y, ui.as_weak());
 }
+#[cfg(not(target_os = "android"))]
 pub fn run() -> Result<(), slint::PlatformError> {
-    #[cfg(not(target_os = "android"))]
-    if let Some(home) = std::env::var_os("HOME") {
-        let root = std::path::PathBuf::from(home).join(".weiwan-calendar");
-        sync::initialize(root.join("holidays"));
-        memos::initialize(root.join("memos"));
-    }
+    let root = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".weiwan-calendar"));
+    run_with_storage(root, "holidays")
+}
+
+fn run_with_storage(
+    root: Option<PathBuf>,
+    holiday_cache: &str,
+) -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    if let Some(directory) = root {
+        sync::initialize(directory.join(holiday_cache));
+        memos::initialize(directory.join("memos"));
+        let appearance = directory.join("appearance");
+        ui.set_colorful(std::fs::read_to_string(&appearance).is_ok_and(|v| v == "color"));
+        ui.on_remember_style(move |colorful| {
+            let value = if colorful { "color" } else { "light" };
+            if std::fs::create_dir_all(&directory).is_ok() {
+                let _ = std::fs::write(&appearance, value);
+            }
+        });
+    }
+    ui.on_clock_seconds(|| Local::now().num_seconds_from_midnight() as i32);
     let today = Local::now().date_naive();
     update_calendar(&ui, today.year(), today.month(), today.day(), today);
     ui.on_glass(glass::render);
@@ -399,6 +419,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 )
                 .unwrap();
                 memos::set(date, text.as_str());
+                ui.set_memo_text(memos::get(date).into());
                 update_calendar(
                     &ui,
                     date.year(),
@@ -460,13 +481,10 @@ fn register_xiaomi_fonts() {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub fn android_main(app: slint::android::AndroidApp) {
-    if let Some(path) = app.internal_data_path() {
-        sync::initialize(path.join("holiday-cache"));
-        memos::initialize(path.join("memos"));
-    }
+    let directory = app.internal_data_path();
     register_xiaomi_fonts();
     slint::android::init(app).expect("Android backend");
-    if let Err(e) = run() {
+    if let Err(e) = run_with_storage(directory, "holiday-cache") {
         eprintln!("{e}")
     }
 }
@@ -489,6 +507,32 @@ mod tests {
         assert_eq!(dates[0], NaiveDate::from_ymd_opt(2026, 1, 5).unwrap());
         assert_eq!(term_dates(2027)[23].day(), 22);
     }
+    #[test]
+    fn weather_follows_term_boundaries_and_wraps_at_new_year() {
+        let dates = term_dates(2026);
+        assert_eq!(
+            active_term(&dates, NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()),
+            23
+        );
+        for (i, date) in dates.iter().enumerate() {
+            assert_eq!(active_term(&dates, *date), i);
+            assert_eq!(
+                active_term(&dates, *date - Duration::days(1)),
+                (i + 23) % 24
+            );
+        }
+    }
+    #[test]
+    fn reminder_distinguishes_the_start_of_a_break_from_its_middle() {
+        let reminder = |day| next_day_reminder(NaiveDate::from_ymd_opt(2026, 2, day).unwrap());
+        assert_eq!(reminder(13), "明天是情人节，需要补班。");
+        assert!(reminder(14).contains("明天开始春节假期"));
+        assert!(reminder(16).contains("明天是春节"));
+        assert_eq!(reminder(17), "明天是春节假期第4天。");
+        assert_eq!(reminder(22), "明天是春节假期最后一天。");
+        assert!(reminder(23).is_empty());
+    }
+
     #[test]
     fn calendar_is_monday_first() {
         let d = preview_days(2026, 12, 15, NaiveDate::from_ymd_opt(2026, 12, 15).unwrap());

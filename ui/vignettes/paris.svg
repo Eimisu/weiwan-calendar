@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="168" viewBox="0 0 240 168">
+<defs>
+  <radialGradient id="dusk"><stop stop-color="#ffbd7d"/><stop offset=".4" stop-color="#ff9e92" stop-opacity=".8"/><stop offset="1" stop-color="#f284ab" stop-opacity="0"/></radialGradient>
+  <radialGradient id="light"><stop stop-color="#ffffdd"/><stop offset=".23" stop-color="#ffda94" stop-opacity=".88"/><stop offset="1" stop-color="#ff9974" stop-opacity="0"/></radialGradient>
+  <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#ffe7b1"/><stop offset=".65" stop-color="#c87774"/><stop offset="1" stop-color="#673753"/></linearGradient>
+  <linearGradient id="bank"><stop stop-color="#87517e" stop-opacity="0"/><stop offset=".33" stop-color="#754168"/><stop offset=".85" stop-color="#36294d"/><stop offset="1" stop-color="#36294d" stop-opacity="0"/></linearGradient>
+  <linearGradient id="water" x2="0" y2="1"><stop stop-color="#ffca90"/><stop offset="1" stop-color="#ff8db5" stop-opacity="0"/></linearGradient>
+  <g id="blossom">
+    <path fill="#ffc1cb" d="M0 0C-10 2-11-9-3-6C-7-14 5-14 4-6C13-10 14 2 5 1C11 10-1 11-1 4C-8 10-10 1 0 0"/>
+    <path fill="#fff0da" d="M0 0Q-4-10 3-8Q6-6 0 0M0 0Q10-6 8 0Q6 3 0 0"/>
+    <circle r="2.2" fill="#e37481"/><circle cy="-1" r="1.2" fill="#fffbd0"/>
+  </g>
+</defs>
+<ellipse cx="126" cy="87" rx="110" ry="78" fill="url(#dusk)"/>
+<circle cx="92" cy="76" r="24" fill="url(#light)"/><circle cx="92" cy="76" r="15" fill="#fff2cb"/>
+<path fill="url(#bank)" opacity=".58" d="M23 109L43 92H52V85H58V80H60V85H68V93H73V89L81 84L91 90V100H140V85H152V92L160 82L170 92V69H177V81H190V78L204 90H227V117H23Z"/>
+<!-- Open iron lattice above the Seine -->
+<path fill="url(#steel)" stroke="#7b4159" stroke-width="1.6" d="M117 27H121Q123 82 152 112H141Q119 81 97 112H86Q115 82 117 27ZM119 55L112 85H126Z"/>
+<path fill="none" stroke="#ffe59f" stroke-width="1.1" d="M119 15V28M116 34L121 40L115 47L123 54L114 60L126 67L110 74L128 79M108 80L110 89L99 93L103 100L92 102L94 108M130 80L128 89L139 93L135 100L146 102L144 108"/>
+<path stroke="#482742" stroke-width="4" d="M114 27H124M107 75H131M98 92H140"/>
+<path stroke="#ffc982" stroke-width="1.5" d="M114 26H124M107 74H131M98 91H140"/>
+<circle cx="119" cy="16" r="2.1" fill="#fffadd"/>
+<path fill="url(#bank)" d="M9 110Q50 91 92 105T152 100Q181 83 235 105V126H9Z"/>
+<path d="M15 108H214L220 131H174C170 107 129 106 126 131H107C103 106 59 108 56 131H23Z" fill="url(#bank)"/>
+<path d="M56 127C63 106 102 106 108 128M126 127C133 106 168 107 174 127M36 107H201" fill="none" stroke="#ffbd87" stroke-width="1.7"/>
+<path d="M47 104H160" stroke="#ffe5b8" stroke-dasharray="1 7" stroke-width="2" stroke-linecap="round"/>
+<path d="M32 130H212M59 137H105M121 135H183M93 145H151M170 143H206M43 141H68M114 151H139" stroke="#ed95a3" stroke-width="1.5" opacity=".72" stroke-linecap="round"/>
+<path fill="url(#water)" d="M67 124H100L91 127L110 129L82 131L97 133L72 135L100 138L89 141L94 144L78 153L85 143L68 140L85 137L61 133L80 130L59 128Z"/>
+<!-- A gilded quay lamp and blossom branch in the foreground -->
+<path fill="#251f3c" d="M174 125H202L197 118H194V109H191V71H185V109H182V118H179Z"/>
+<path stroke="#e69e83" stroke-width="2" d="M186 74V113M180 118H195"/>
+<path d="M176 46H200L195 72H181Z" stroke="#362443" stroke-width="3" fill="#fff2c2"/>
+<circle cx="188" cy="58" r="39" fill="url(#light)"/>
+<path d="M183 47L186 70M193 47L191 70M179 73H197M188 32V25" fill="none" stroke="#533040" stroke-width="2"/>
+<path d="M172 47L187 30H189L204 47Z" fill="#332040"/><path d="M174 46L187 31L182 46Z" fill="#c57379"/>
+<circle cx="188" cy="28" r="3.3" fill="#ffdb91"/>
+<path d="M233 74Q211 27 152 26M220 54Q222 39 211 27M172 29L156 14M211 45Q192 22 164 47" fill="none" stroke="#472944" stroke-width="3.2" stroke-linecap="round"/>
+<g>
+  <use xlink:href="#blossom" transform="translate(148 25) scale(.86)"/><use xlink:href="#blossom" transform="translate(162 20) scale(.74)"/>
+  <use xlink:href="#blossom" transform="translate(172 33) rotate(28)"/><use xlink:href="#blossom" transform="translate(159 38) scale(.66)"/>
+  <use xlink:href="#blossom" transform="translate(137 32) scale(.43)"/><use xlink:href="#blossom" transform="translate(206 25) scale(.86)"/>
+  <use xlink:href="#blossom" transform="translate(218 33) scale(.71)"/><use xlink:href="#blossom" transform="translate(213 46) rotate(-45)"/>
+  <use xlink:href="#blossom" transform="translate(225 53) scale(.76)"/><use xlink:href="#blossom" transform="translate(227 68) scale(.55)"/>
+</g>
+<path d="M159 126Q188 116 222 128L193 131Z" fill="#291f38"/>
+<path d="M42 65Q50 60 54 68Q57 61 63 61M65 48Q70 46 73 50Q76 44 80 44" fill="none" stroke="#ffdecd" stroke-linecap="round" stroke-width="1.7"/>
+<path fill="#ffcece" d="M132 53Q139 46 143 51Q140 56 132 53M157 74Q147 72 149 66Q155 66 157 74M183 87Q174 95 173 89Q177 84 183 87M218 99Q212 98 212 91Q218 93 218 99"/>
+<path d="M39 115l9-2M64 139l9 2M54 147h18M112 143l12 1M155 137l18-2M183 140l7-1M63 145h9M117 154l20-3" stroke="#ffbb96" stroke-width="2.6" stroke-linecap="round" opacity=".65"/>
+</svg>

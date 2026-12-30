@@ -1,0 +1,68 @@
+// Small foreground scenes have a common 240 × 168 artboard. Only lights,
+// reflections and falling snow move. The full illustration stays cached.
+component Painting inherits Rectangle {
+    in property <int> scene;
+    in property <float> seconds;
+    in property <float> strength;
+    Image {
+        width: 100%; height: 100%; opacity: root.strength;
+        source: root.scene == 0 ? @image-url("vignettes/paris.svg") :
+            root.scene == 1 ? @image-url("vignettes/guilin.svg") :
+            root.scene == 2 ? @image-url("vignettes/venice.svg") :
+            root.scene == 3 ? @image-url("vignettes/alps.svg") :
+            root.scene == 4 ? @image-url("vignettes/autumn.svg") :
+            root.scene == 5 ? @image-url("vignettes/london.svg") :
+            root.scene == 6 ? @image-url("vignettes/new-york.svg") : @image-url("vignettes/winter.svg");
+    }
+
+    // Quay lamp, lantern, sunset, tent, sail, bus, torch and winter sun.
+    private property <float> lx: [188,116,78,136,128,124,109,157][scene];
+    private property <float> ly: [58,111,68,113,81,86,21,48][scene];
+    Rectangle {
+        width: root.width * 0.28; height: self.width;
+        x: root.width * root.lx / 240 - self.width/2;
+        y: root.height * root.ly / 168 - self.height/2;
+        background: @radial-gradient(circle, #fffbd6, #ffcd733d 28%, #ff925d00 65%);
+        opacity: root.strength * (0.35 + 0.18*Math.sin(root.seconds*117deg) + 0.09*Math.sin(root.seconds*205deg));
+    }
+    for i in (root.scene == 7 ? 10 : 0) : Rectangle {
+        property <float> t: mod(root.seconds * (0.11 + mod(i,4) * 0.018) + i*0.382, 1);
+        width: max(1.5px, root.width * (0.008 + mod(i, 3)*0.003)); height: self.width;
+        border-radius: self.width/2; background: white;
+        x: root.width * (0.13 + 0.76*mod(i*0.618,1) + Math.cos(t*360deg + i*80deg)*0.04);
+        y: root.height * (0.06 + t*0.7);
+        opacity: root.strength * Math.sin(t*180deg) * 0.9;
+    }
+    for i in (root.scene >= 0 && root.scene != 7 ? 5 : 0) : Rectangle {
+        property <angle> phase: root.seconds * (68deg + i*19deg) + i*117deg;
+        width: root.width * (0.075 + mod(i,3) * 0.02); height: max(1.2px, root.height * 0.012);
+        x: root.width * (0.18 + i * 0.116 + 0.063*Math.sin(phase));
+        y: root.height * (0.79 + mod(i*0.053, 0.123));
+        background: @linear-gradient(90deg, #ffedc300, #fffed9, #ffedc300);
+        opacity: root.strength * (0.38 + 0.37*Math.cos(phase));
+    }
+}
+
+export component Vignette inherits Rectangle {
+    in property <int> scene;
+    in property <float> seconds;
+    in property <float> strength;
+    in property <float> paint;
+    visible: scene >= 0 && strength > 0;
+    // Keep both SVG sizes fixed during a style change to reuse their rasters.
+    if root.paint < 1 : Image {
+        width: parent.width * 0.78; height: parent.height * 0.78;
+        x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
+        opacity: root.strength * (1 - root.paint) * 0.78;
+        source: root.scene == 0 ? @image-url("sketches/paris.svg") :
+            root.scene == 1 ? @image-url("sketches/guilin.svg") :
+            root.scene == 2 ? @image-url("sketches/venice.svg") :
+            root.scene == 3 ? @image-url("sketches/alps.svg") :
+            root.scene == 4 ? @image-url("sketches/autumn.svg") :
+            root.scene == 5 ? @image-url("sketches/london.svg") :
+            root.scene == 6 ? @image-url("sketches/new-york.svg") : @image-url("sketches/winter.svg");
+    }
+    if root.paint > 0 && root.strength > 0 && root.scene >= 0 : Painting {
+        scene: root.scene; seconds: root.seconds; strength: root.strength * root.paint;
+    }
+}

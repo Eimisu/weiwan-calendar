@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="168" viewBox="0 0 240 168">
+<defs>
+  <radialGradient id="sky"><stop stop-color="#fff5a6"/><stop offset=".42" stop-color="#ffae4b" stop-opacity=".9"/><stop offset="1" stop-color="#ff4867" stop-opacity="0"/></radialGradient>
+  <linearGradient id="stone" x2=".7" y2=".3"><stop stop-color="#ffdd8e"/><stop offset=".56" stop-color="#d87953"/><stop offset="1" stop-color="#874558"/></linearGradient>
+  <linearGradient id="water"><stop stop-color="#ed7588" stop-opacity="0"/><stop offset=".45" stop-color="#ffbc63"/><stop offset="1" stop-color="#863f78" stop-opacity="0"/></linearGradient>
+  <g id="tower">
+    <path d="M-16 0L-16-56H16V0Z" fill="url(#stone)"/>
+    <path d="M-8 0V-11L0-19L8-11V0Z" fill="#422442"/>
+    <path d="M-17-59V-2M-10-52V-17M10-52V-17M17-59V-2" stroke="#542943" stroke-width="3"/>
+    <path d="M-17-55L-16-77L-10-61L0-84L10-61L16-77L17-55Z" fill="#372541"/>
+    <path d="M-8-59L0-80L-2-59ZM-15-70L-11-58H-15Z" fill="#ba6270"/>
+    <path d="M-19-54H19M-18-29H18M-18-17H18M-20 1H20" stroke="#462544" stroke-width="4"/>
+    <path d="M-19-56H19M-18-31H18M-18-19H18" stroke="#ffdc7c" stroke-width="1.8"/>
+    <path d="M-5-47V-36M0-47V-36M5-47V-36M-15-48V-37M15-48V-37" stroke="#ffdf8c" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M0-82V-92" stroke="#efad68" stroke-width="1.4"/>
+    <path d="M1-92L14-89L1-86Z" fill="#fc6e5d"/>
+    <path d="M-24 4L-19-5L19-5L24 4Z" fill="#382444"/>
+    <path d="M-22 2H22" stroke="#f89d4c" stroke-width="1.8"/>
+  </g>
+</defs>
+<ellipse cx="125" cy="83" rx="115" ry="78" fill="url(#sky)"/>
+<circle cx="128" cy="76" r="22" fill="#fff6ab"/>
+<path d="M11 103H34V83H41L43 74L46 83H53V99H70V82H93V104H111V88L126 78L132 98H145V87H159V68H202V74H211V91H221L237 108Z" fill="#ad5252" opacity=".72"/>
+<path d="M13 113H230M35 120H211M31 125H237M52 131H211M20 139H176M60 145H219M91 152H178" fill="none" stroke="url(#water)" stroke-width="3.6" stroke-linecap="round"/>
+<path d="M64 118H84M113 115H141M158 119H188M116 122H133M120 127H145M107 132H132M123 138H149M117 144H131M124 149H145" stroke="#ffdb7e" stroke-width="2.5" stroke-linecap="round"/>
+<!-- Tower Bridge -->
+<path d="M74 63H175" stroke="#532943" stroke-width="9"/>
+<path d="M74 62H175M90 66H161" stroke="#ffa15a" stroke-width="1.8"/>
+<path d="M98 59L104 66L112 59L120 66L128 59L136 66L144 59L152 66" stroke="#ffc672" stroke-width="1.6" fill="none"/>
+<path d="M20 96Q47 90 72 45M175 45Q194 85 231 94" stroke="#643344" stroke-width="4" fill="none"/>
+<path d="M20 94Q47 88 72 43M175 43Q194 83 231 92" stroke="#ffa74e" stroke-width="1.5" fill="none"/>
+<path d="M30 93V103M38 88V103M46 81V103M54 72V103M198 73V103M206 83V103M214 88V103M222 92V103" stroke="#6d3950" stroke-width="1.65"/>
+<path d="M14 104H232" stroke="#302039" stroke-width="8"/><path d="M14 100H232" stroke="#ffc868" stroke-width="1.8"/>
+<use xlink:href="#tower" transform="translate(76 111)"/>
+<use xlink:href="#tower" transform="translate(177 111)"/>
+<!-- Double-decker bus crossing the Thames -->
+<rect x="104" y="78" width="39" height="20" rx="4" fill="#c62331"/>
+<path d="M107 83H138M107 91H132M137 91H142" stroke="#ffdd86" stroke-width="4" stroke-dasharray="5 2"/>
+<path d="M104 87H143" stroke="#ff9752" stroke-width="1.4"/>
+<circle cx="112" cy="98" r="3.2" fill="#381d39"/><circle cx="136" cy="98" r="3.2" fill="#381d39"/>
+<path d="M30 124L47 125L58 115H83L94 123H114L103 135H45Z" fill="#231d3d"/>
+<path d="M53 124L58 117H83L90 124Z" fill="#ee784c"/>
+<path d="M57 121H87M48 130H102" stroke="#ffe495" stroke-width="2.5" stroke-dasharray="4 3"/>
+<path d="M64 115V107H68V115M79 115V103" stroke="#392039" fill="none" stroke-width="2.5"/>
+<path d="M97 34Q106 32 110 39Q114 32 121 32M127 21Q133 19 139 25Q143 19 150 18" fill="none" stroke="#ffdeb0" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M29 136Q55 136 86 139T166 130L205 139Q153 135 105 149L60 143Z" fill="#f4c290" opacity=".27"/>
+</svg>

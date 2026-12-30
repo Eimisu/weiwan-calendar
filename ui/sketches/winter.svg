@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 126" width="180" height="126">
+  <!-- Three small fields of pigment on the cold glass. -->
+  <circle cx="118" cy="39" r="21" fill="#ff997b"/>
+  <path d="M12 82Q55 64 79 29L93 30Q116 61 164 82Z" fill="#98c8ed" opacity=".63"/>
+  <path d="M54 58L79 29L93 30L124 61L100 47L107 59L89 45L85 56L80 46L67 59L72 47Z" fill="#fff6d9"/>
+  <path d="M18 86Q37 69 59 76T108 78T166 81L154 87L106 91L59 91Z" fill="#d9ecf8" opacity=".77"/>
+  <path d="M33 95Q80 78 138 95M42 103Q73 94 99 102T149 102M74 110H119" stroke="#dceffe" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+  <path d="M47 99Q91 62 138 98M51 90Q91 58 135 90M57 86V91M73 77V82M91 73V80M108 76V81M125 83V88" stroke="#ffa58c" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <g fill="#fffae8"><circle cx="44" cy="36" r="2.4"/><circle cx="66" cy="18" r="1.8"/><circle cx="145" cy="61" r="2.1"/><path d="M16 58H45L35 60H19ZM129 51H165L155 53H138Z"/></g>
+</svg>
