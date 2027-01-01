@@ -43,9 +43,15 @@ fn main() {
     let ui = weiwan_calendar::MainWindow::new().unwrap();
     ui.on_clock_seconds(|| 10 * 3600 + 10 * 60 + 35);
     ui.set_colorful(args.iter().any(|s| s == "--colorful"));
-    ui.on_glass(weiwan_calendar::glass::render);
+    ui.set_show_today_date(!args.iter().any(|s| s == "--hide-today-date"));
+    let today = option("--today")
+        .map(|value| {
+            chrono::NaiveDate::parse_from_str(&value, "%Y-%m-%d").expect("--today YYYY-MM-DD")
+        })
+        .unwrap_or(date);
     use chrono::Datelike;
-    weiwan_calendar::update_calendar(&ui, date.year(), date.month(), date.day(), date);
+    weiwan_calendar::update_calendar(&ui, date.year(), date.month(), date.day(), today);
+    weiwan_calendar::glass::install(&ui, size.0 >= 560 && size.0 > size.1);
     let mut out = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(size.0, size.1);
     slint::platform::update_timers_and_animations();
     window.draw_if_needed(|r| {

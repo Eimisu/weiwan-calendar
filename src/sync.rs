@@ -4,12 +4,12 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
     time::{Duration as Timeout, Instant},
 };
 
-#[derive(Clone, Debug)]
+#[derive(Debug, PartialEq)]
 struct Break {
     start: NaiveDate,
     end: NaiveDate,
@@ -29,30 +29,26 @@ const INTERVAL: Timeout = Timeout::from_secs(6 * 60 * 60);
 const LIMIT: usize = 512_000;
 
 pub fn initialize(directory: PathBuf) {
-    let _ = DIRECTORY.set(directory.clone());
-    let Ok(files) = std::fs::read_dir(directory) else {
-        return;
-    };
-    for file in files.flatten().take(250) {
-        let path = file.path();
-        if path.extension().is_none_or(|s| s != "json")
-            || file.metadata().map_or(true, |m| m.len() > LIMIT as u64)
-        {
-            continue;
-        }
-        let Ok(bytes) = std::fs::read(path) else {
-            continue;
-        };
-        let Ok(cached) = serde_json::from_slice::<CachedNotice>(&bytes) else {
-            continue;
-        };
-        if !official_url(&cached.url) {
-            continue;
-        }
-        if let Some(breaks) = parse_notice(cached.year, &cached.html) {
-            DATA.lock().unwrap().insert(cached.year, breaks);
-        }
+    let _ = DIRECTORY.set(directory);
+}
+
+// Read only the requested year on its worker. A stale but verified notice is
+// usable offline, so publish it before making a potentially slow HTTPS call.
+fn read_cache(path: &Path, year: i32) -> Option<(Vec<Break>, bool)> {
+    let metadata = path.symlink_metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > LIMIT as u64 {
+        return None;
     }
+    let cached: CachedNotice = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    if cached.year != year || !official_url(&cached.url) {
+        return None;
+    }
+    let fresh = metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < INTERVAL);
+    Some((parse_notice(year, &cached.html)?, fresh))
 }
 
 pub fn schedule(day: NaiveDate) -> Option<crate::holidays::Schedule> {
@@ -208,19 +204,7 @@ fn fetch(agent: &ureq::Agent, url: &str) -> Option<String> {
         .read_to_string()
         .ok()
 }
-fn refresh(year: i32) -> Option<()> {
-    let directory = DIRECTORY.get()?;
-    let path = directory.join(format!("{year}.json"));
-    if path
-        .metadata()
-        .ok()
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.elapsed().ok())
-        .is_some_and(|age| age < INTERVAL)
-        && has_year(year)
-    {
-        return None;
-    }
+fn download(path: &Path, year: i32) -> Option<Vec<Break>> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .max_redirects(0)
@@ -256,18 +240,20 @@ fn refresh(year: i32) -> Option<()> {
             html,
         };
         let bytes = serde_json::to_vec(&cached).ok()?;
-        std::fs::create_dir_all(directory).ok()?;
+        std::fs::create_dir_all(path.parent()?).ok()?;
         let temp = path.with_extension("tmp");
         std::fs::write(&temp, bytes).ok()?;
-        std::fs::rename(temp, &path).ok()?;
-        DATA.lock().unwrap().insert(year, breaks);
-        return Some(());
+        std::fs::rename(temp, path).ok()?;
+        return Some(breaks);
     }
     None
 }
 
 pub fn request(year: i32, weak: slint::Weak<crate::MainWindow>) {
-    if DIRECTORY.get().is_none() || !(1901..=2100).contains(&year) {
+    let Some(directory) = DIRECTORY.get() else {
+        return;
+    };
+    if !(1901..=2100).contains(&year) {
         return;
     }
     {
@@ -280,17 +266,28 @@ pub fn request(year: i32, weak: slint::Weak<crate::MainWindow>) {
     let _ = std::thread::Builder::new()
         .name("calendar-update".into())
         .spawn(move || {
-            if refresh(year).is_some() {
-                let _ = weak.upgrade_in_event_loop(|ui| {
-                    let today = chrono::Local::now().date_naive();
-                    crate::update_calendar(
-                        &ui,
-                        ui.get_year(),
-                        ui.get_month() as u32,
-                        crate::selected_day(&ui),
-                        today,
-                    );
+            let publish = |breaks: Vec<Break>| {
+                let mut data = DATA.lock().unwrap();
+                if data.get(&year) == Some(&breaks) {
+                    return;
+                }
+                data.insert(year, breaks);
+                drop(data);
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    if ui.get_year() == year {
+                        crate::refresh_calendar(&ui, chrono::Local::now().date_naive());
+                    }
                 });
+            };
+            let path = directory.join(format!("{year}.json"));
+            if let Some((breaks, fresh)) = read_cache(&path, year) {
+                publish(breaks);
+                if fresh {
+                    return;
+                }
+            }
+            if let Some(breaks) = download(&path, year) {
+                publish(breaks);
             }
         });
 }
@@ -332,22 +329,42 @@ mod tests {
         let corrupt = include_str!("../data/tests/2027.html").replace("2月5日", "2月35日");
         assert!(parse_notice(2027, &corrupt).is_none());
     }
+
+    #[test]
+    fn validated_cache_survives_expiry_and_rejects_a_mismatched_year() {
+        let path = std::env::temp_dir().join(format!("weiwan-cache-{}.json", std::process::id()));
+        let mut notice = CachedNotice {
+            year: 2027,
+            url: "https://www.gov.cn/zhengce/notice.htm".into(),
+            html: include_str!("../data/tests/2027.html").into(),
+        };
+        std::fs::write(&path, serde_json::to_vec(&notice).unwrap()).unwrap();
+        let (breaks, fresh) = read_cache(&path, 2027).unwrap();
+        assert!(fresh);
+        assert_eq!(breaks.len(), 4);
+        assert!(read_cache(&path, 2026).is_none());
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - INTERVAL - Timeout::from_secs(1))
+            .unwrap();
+        assert_eq!(read_cache(&path, 2027), Some((breaks, false)));
+        notice.url = "https://example.com/notice.htm".into();
+        std::fs::write(&path, serde_json::to_vec(&notice).unwrap()).unwrap();
+        assert!(read_cache(&path, 2027).is_none());
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     #[ignore = "contacts the State Council's HTTPS service"]
     fn live_official_update_and_cache() {
         let directory = std::env::temp_dir().join(format!("weiwan-sync-{}", std::process::id()));
-        initialize(directory.clone());
-        assert!(refresh(2027).is_some());
-        assert!(directory.join("2027.json").exists());
-        DATA.lock().unwrap().clear();
-        initialize(directory.clone());
-        assert_eq!(
-            schedule(NaiveDate::from_ymd_opt(2027, 1, 31).unwrap())
-                .unwrap()
-                .badge,
-            2
-        );
-        assert!(refresh(2027).is_none()); // A fresh cache avoids another request.
+        let path = directory.join("2027.json");
+        let breaks = download(&path, 2027).unwrap();
+        let workday = NaiveDate::from_ymd_opt(2027, 1, 31).unwrap();
+        assert!(breaks.iter().any(|holiday| holiday.work.contains(&workday)));
+        assert_eq!(read_cache(&path, 2027), Some((breaks, true)));
         std::fs::remove_dir_all(directory).unwrap();
     }
 }

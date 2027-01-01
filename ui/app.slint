@@ -2,6 +2,7 @@ import { Sky, Atmosphere } from "atmosphere.slint";
 import { Vignette } from "vignette.slint";
 import { Water, WaterArea } from "water.slint";
 
+export struct CalendarDate { year: int, month: int, day: int }
 export struct DayCell { day: int, in-month: bool, selected: bool, today: bool, label: string, kind: int, workday: int, memo: bool }
 export struct Lens { x: float, y: float, w: float, h: float, radius: float, vw: float, vh: float, wide: bool, control: bool, season: int }
 component Label inherits Text {
@@ -45,7 +46,14 @@ export component MainWindow inherits Window {
     background: #142746;
     // New installations start with the quieter line drawings.
     in-out property <bool> colorful;
-    callback remember-style(bool);
+    in-out property <bool> show-today-date: true;
+    in property <CalendarDate> today-date;
+    private property <string> today-label: today-date.month + "月" + today-date.day + "日";
+    callback remember-appearance(bool, bool);
+    function toggle-date() {
+        show-today-date = !show-today-date;
+        remember-appearance(colorful, show-today-date);
+    }
     private property <float> paint: colorful ? 1 : 0;
     private property <bool> switching-style;
     animate paint { duration: switching-style ? 340ms : 0ms; easing: ease-in-out; }
@@ -115,9 +123,12 @@ export component MainWindow inherits Window {
         }
     }
     private property <bool> keyboard: self.virtual-keyboard-size.height > 0px && self.virtual-keyboard-position.y > 0px;
+    // Keep the first frame focused on the interactive calendar. The preview
+    // renderer draws one frame only and enables the full scene immediately.
+    in property <bool> effects-ready: true;
     private property <float> seconds;
     Timer {
-        interval: 40ms; running: !root.keyboard;
+        interval: 40ms; running: root.effects-ready && !root.keyboard;
         triggered => { root.seconds = animation-tick() / 1s; }
     }
     private property <bool> saved;
@@ -161,30 +172,20 @@ export component MainWindow inherits Window {
         return root.glass({x:x/1px, y:y/1px, w:w/1px, h:h/1px, radius:r/1px,
             vw:root.width/1px, vh:root.height/1px, wide:root.wide, control:b, season:scene});
     }
-    pure function wallpaper(scene:int) -> image {
-        if scene < 0 { return @image-url(""); }
-        return scene == 0 ? (root.wide ? @image-url("seasons/lichun-wide.jpg") : @image-url("seasons/lichun.jpg")) :
-            scene == 1 ? (root.wide ? @image-url("seasons/chunfen-wide.jpg") : @image-url("seasons/chunfen.jpg")) :
-            scene == 2 ? (root.wide ? @image-url("seasons/lixia-wide.jpg") : @image-url("seasons/lixia.jpg")) :
-            scene == 3 ? (root.wide ? @image-url("seasons/xiazhi-wide.jpg") : @image-url("seasons/xiazhi.jpg")) :
-            scene == 4 ? (root.wide ? @image-url("wide.jpg") : @image-url("dusk.jpg")) :
-            scene == 5 ? (root.wide ? @image-url("seasons/qiufen-wide.jpg") : @image-url("seasons/qiufen.jpg")) :
-            scene == 6 ? (root.wide ? @image-url("seasons/lidong-wide.jpg") : @image-url("seasons/lidong.jpg")) :
-            root.wide ? @image-url("seasons/dongzhi-wide.jpg") : @image-url("seasons/dongzhi.jpg");
-    }
+    pure callback wallpaper(int, bool) -> image;
     Dissolve {
         x: 0; y: 0; width: 100%; height: 100%;
         landscape: true; blend: root.blend;
-        first: root.wallpaper(root.first-scene);
-        second: root.wallpaper(root.second-scene);
+        first: root.wallpaper(root.first-scene, root.wide);
+        second: root.wallpaper(root.second-scene, root.wide);
     }
-    Sky { wide: root.wide; seconds: root.seconds; paint: root.paint; }
+    if root.effects-ready : Sky { wide: root.wide; seconds: root.seconds; paint: root.paint; }
     // Keep the outgoing clock hands, rain or snow in step with their picture.
-    if root.blend < 1 && root.first-term >= 0 : Atmosphere {
+    if root.effects-ready && root.blend < 1 && root.first-term >= 0 : Atmosphere {
         term: root.first-term; season: root.first-scene; wide: root.wide; seconds: root.seconds;
         dial-time: root.dial-time; paint: root.paint; strength: 1 - root.blend;
     }
-    if root.blend > 0 && root.second-term >= 0 : Atmosphere {
+    if root.effects-ready && root.blend > 0 && root.second-term >= 0 : Atmosphere {
         term: root.second-term; season: root.second-scene; wide: root.wide; seconds: root.seconds;
         dial-time: root.dial-time; paint: root.paint; strength: root.blend;
     }
@@ -200,14 +201,20 @@ export component MainWindow inherits Window {
         background: @radial-gradient(circle, #09193265 10%, #09193200 50%);
     }
     if !root.short : Rectangle {
-        x: root.mx + 6px; y: root.top; height: 48px; width: 166px;
-        Image { x: 0; y: (parent.height - self.height)/2; width: root.big ? 36px : 29px; height: self.width; source: @image-url("mark.svg"); }
-        Label { x: root.big ? 48px : 39px; text: "未完日历"; font-size: root.big ? 23px : 19px; font-weight: 600; }
+        x: root.mx + 6px; y: root.top; height: 48px; width: today.x - self.x - 6px;
+        property <bool> show-logo: self.width >= 116px;
+        if show-logo : Image { x: 0; y: (parent.height - self.height)/2; width: root.big ? 36px : 29px; height: self.width; source: @image-url("mark.svg"); }
+        Label {
+            x: !parent.show-logo ? 0px : root.big ? 48px : 39px; text: "未完日历";
+            font-size: min((parent.width - self.x)/4, root.big ? 23px : 19px); font-weight: 600;
+        }
     }
     today := Rectangle {
         x: root.mx + root.span - self.width; y: root.top;
-        property <length> divider: root.big ? 99px : root.width < 370px ? 68px : 80px;
-        width: divider + (root.big ? 85px : root.width < 370px ? 57px : 69px); height: 48px;
+        property <bool> narrow: root.span < 328px;
+        property <length> divider: root.big ? 99px : narrow ? 67px : 80px;
+        property <length> settings-x: divider + (root.big ? 87px : narrow ? 62px : 74px);
+        width: settings-x + (root.big ? 56px : narrow ? 44px : 48px); height: 48px;
         Dissolve { x: 0; y: 2px; width: 100%; height: 44px; blend: root.blend;
             first: root.pane(parent.x,parent.y + 2px,self.width,self.height,22px,true,root.first-scene);
             second: root.pane(parent.x,parent.y + 2px,self.width,self.height,22px,true,root.second-scene); }
@@ -216,7 +223,7 @@ export component MainWindow inherits Window {
             accessible-role: button;
             accessible-label: root.colorful ? "彩绘，切换到轻绘" : "轻绘，切换到彩绘";
             Image {
-                x: root.big ? 21px : root.width < 370px ? 12px : 16px;
+                x: root.big ? 21px : today.narrow ? 12px : 16px;
                 y: (parent.height - self.height)/2; width: root.big ? 21px : 17px; height: self.width;
                 source: root.colorful ? @image-url("palette.svg") : @image-url("brush.svg");
                 colorize: root.light;
@@ -224,7 +231,7 @@ export component MainWindow inherits Window {
             Label {
                 x: root.big ? 26px : 21px; width: parent.width - self.x;
                 text: root.colorful ? "彩绘" : "轻绘"; color: #fff9f5;
-                font-size: root.big ? 17px : root.width < 370px ? 13px : 14px;
+                font-size: root.big ? 17px : today.narrow ? 13px : 14px;
                 font-weight: 500; horizontal-alignment: center;
             }
             WaterArea {
@@ -233,21 +240,75 @@ export component MainWindow inherits Window {
                     memo-input.clear-focus();
                     root.switching-style = true;
                     root.colorful = !root.colorful;
-                    root.remember-style(root.colorful);
+                    root.remember-appearance(root.colorful, root.show-today-date);
                 }
             }
         }
-        Rectangle { x: today.divider; y: 16px; width: 1px; height: 16px; background: #ffffff48; }
+        for line in [today.divider, today.settings-x] : Rectangle {
+            x: line; y: 16px; width: 1px; height: 16px; background: #ffffff48;
+        }
         Rectangle {
-            x: today.divider; width: parent.width - self.x; height: parent.height;
+            x: today.divider; width: today.settings-x - self.x; height: parent.height;
+            accessible-role: button;
+            accessible-label: root.show-today-date ? "回到今天，" + root.today-label : "回到今天";
+            accessible-action-default => { root.go-today(); }
             Label {
-                text: "今天"; font-size: root.big ? 17px : root.width < 370px ? 14px : 15px;
+                y: root.show-today-date ? 5px : 0px; height: root.show-today-date ? 17px : parent.height;
+                text: "今天"; font-size: root.show-today-date ? (root.big ? 13px : 11px) : (root.big ? 17px : 15px);
+                color: root.show-today-date ? root.light : white;
+                font-weight: 500; horizontal-alignment: center;
+            }
+            if root.show-today-date : Label {
+                x: 0px; width: parent.width; y: 21px; height: 21px; text: root.today-label;
+                font-size: root.big ? 16px : today.narrow ? 12px : 13px;
                 font-weight: 600; horizontal-alignment: center;
             }
             WaterArea {
                 ripple(x,y,t) => { water.disturb(x,y,t); }
                 tap => { memo-input.clear-focus(); root.go-today(); }
             }
+        }
+        Rectangle {
+            x: today.settings-x; width: parent.width - self.x; height: parent.height;
+            accessible-role: button; accessible-label: "显示设置";
+            accessible-action-default => { settings.show(); }
+            Image {
+                x: (parent.width - self.width)/2 - 2px; width: root.big ? 24px : 21px; height: self.width;
+                source: @image-url("settings.svg"); colorize: root.light;
+            }
+            WaterArea {
+                ripple(x,y,t) => { water.disturb(x,y,t); }
+                tap => { memo-input.clear-focus(); settings.show(); }
+            }
+        }
+    }
+    settings := PopupWindow {
+        x: today.x + today.width - self.width; y: today.y + today.height + 6px;
+        width: root.big ? 246px : 210px; height: root.big ? 68px : 60px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: 22px; border-width: 1px; border-color: #ffffff61;
+            background: @linear-gradient(150deg, #334d69fa, #182e4bfa);
+            accessible-role: switch; accessible-label: "显示今天日期";
+            accessible-checkable: true; accessible-checked: root.show-today-date;
+            accessible-action-default => { root.toggle-date(); }
+            Label {
+                x: 18px; text: "显示今天日期";
+                font-size: root.big ? 18px : 15px; font-weight: 500;
+            }
+            Rectangle {
+                x: parent.width - self.width - 16px;
+                width: 44px; height: 26px; border-radius: 13px;
+                background: root.show-today-date ? root.light : #ffffff38;
+                animate background { duration: 150ms; }
+                Rectangle {
+                    width: 20px; height: 20px; border-radius: 10px;
+                    x: root.show-today-date ? parent.width - self.width - 3px : 3px;
+                    background: root.show-today-date ? root.ink : white;
+                    animate x { duration: 150ms; easing: ease-out; }
+                }
+            }
+            TouchArea { clicked => { root.toggle-date(); } }
         }
     }
     heading := Rectangle {

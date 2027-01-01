@@ -2,6 +2,12 @@
 
 未完日历用 Rust 和 Slint 实现，将八幅节气画景和液态玻璃日历结合在一起。打开应用即可浏览日历、查看节气和节日、为日期写备忘录。基础节日离线可用，官方休班安排在后台静默更新。
 
+## 今天日期
+
+右上角「今天」按钮默认显示设备本地日期，例如「12月31日」。翻月或点选其他日期时，这里仍显示今天的月日，详情卡则跟随所选日期。点「今天」可返回当天。
+
+点右上角齿轮即可切换「显示今天日期」。关闭后按钮只显示「今天」，点按功能不变。开关和画风选择保存在本机，升级时会沿用旧版画风。应用跨日或在 Android 上重新获得焦点时会核对日期，更新今天的标记，并保留当前选择与备忘录草稿。
+
 ## 节气画景
 
 壁纸随所选日期变化。从下表中的节气当天起采用对应画景，直到下一个切换节气。冬至的富士雪景会跨年保留到立春。切换壁纸时，玻璃里的倒影、选中日期的色彩和详情卡的小插画随之渐变。
@@ -31,7 +37,7 @@
 
 ## 静默更新
 
-启动时检查当年和次年的官方通知，浏览其他年份时检查对应年份。应用持续打开时每小时检查是否到达刷新间隔，同一年最多每 6 小时请求一次。检索中国政府网政策库，仅接受 `https://www.gov.cn/zhengce/` 下的正式年度通知，不使用第三方民间调休接口。
+启动时先展示内置数据，再按需在后台读取当年和次年的本地缓存并检查官方通知。浏览其他年份时检查对应年份。应用持续打开时每小时检查是否到达刷新间隔，同一年最多每 6 小时请求一次。检索中国政府网政策库，仅接受 `https://www.gov.cn/zhengce/` 下的正式年度通知，不使用第三方民间调休接口。
 
 下载采用 HTTPS 证书验证、18 秒超时和 512 KB 内容上限。解析完整的四类传统节日假期，核对有效日期、连续天数、范围冲突及补班后才替换缓存。成功结果原子写入应用私有目录。离线、无新通知或页面格式变化时继续使用已有缓存或内置数据，全程无界面提示。官方页面格式将来变化时可能需要更新应用的解析逻辑。
 
@@ -49,7 +55,8 @@ Android 仅增加 INTERNET 普通权限，无运行时授权弹窗。桌面版�
 - 液态玻璃保留圆角处的折射、细微色散和边缘高光，并在玻璃内压低雪地与雾气等亮部，帮助读清日期。画景和布局未变时，水波与选日动画可复用玻璃图层。
 - 轻触会产生向外扩散的水波，滑动时沿轨迹接连泛起小水波，随后逐渐消退。
 - 传统节日日期表仅 4,000 字节，不添加农历运行时依赖。年度节日和节气复用缓存，减少切月和选日时的重复计算。
-- JPEG 保持压缩嵌入，移除启动封面及相关逻辑。Release 开启面向体积的优化、Thin LTO、单个代码生成单元和符号裁剪。
+- 启动时只预解码当前画景的壁纸和玻璃采样图，与窗口初始化并行。卡片中心跳过边缘折射计算。星光、雨雪等动态装饰和假期更新稍后启动。
+- JPEG 保持压缩嵌入。Release 保留 Thin LTO、单个代码生成单元和符号裁剪，应用代码及 JPEG 解码器优先优化速度。
 
 ## 本地预览
 
@@ -65,15 +72,16 @@ cargo run --bin preview -- --date 2026-02-17 --output previews/spring-festival.p
 cargo run --bin preview -- --phone-landscape --date 2026-04-05
 cargo run --bin preview -- --wide --date 2027-02-06
 cargo run --bin preview -- --size 396x880 --date 2026-12-22 --colorful --output /tmp/weiwan-colorful.png
+cargo run --bin preview -- --date 2026-02-17 --today 2026-12-31 --output /tmp/weiwan-today.png
 cargo test --locked --offline
 cargo test --locked sync::tests::live_official_update_and_cache -- --ignored
 ```
 
-默认预览显示 2026 年圣诞节，使用「轻绘」。未指定 `--output` 时，默认尺寸、`--phone-landscape` 和 `--wide` 分别写入 `previews/redmi-k80-pro.png`、`previews/redmi-k80-pro-landscape.png` 和 `previews/oppo-pad-4-pro.png`。可在仓库根目录使用 `python3 tools/sky.py` 重新生成八幅画景的宽屏、竖屏和玻璃采样图片，脚本需要 NumPy 和 Pillow。
+默认预览显示 2026 年圣诞节，使用「轻绘」。可用 `--today` 单独指定模拟的今天，用 `--hide-today-date` 预览关闭开关后的界面。未指定 `--output` 时，默认尺寸、`--phone-landscape` 和 `--wide` 分别写入 `previews/redmi-k80-pro.png`、`previews/redmi-k80-pro-landscape.png` 和 `previews/oppo-pad-4-pro.png`。可在仓库根目录使用 `python3 tools/sky.py` 重新生成八幅画景的宽屏、竖屏和玻璃采样图片，脚本需要 NumPy 和 Pillow。
 
 ## Android
 
-当前源码版本为 0.2.2。Android 使用 NativeActivity，支持 ARM64，最低 API 为 26，目标 API 为 34。本地测试包位于 `dist/weiwan-calendar-arm64-test.apk`，使用 Android debug keystore 签名。正式发布需要使用发布密钥。
+当前源码版本为 0.2.3。Android 使用 NativeActivity，支持 ARM64，最低 API 为 26，目标 API 为 34。本地测试包位于 `dist/weiwan-calendar-arm64-test.apk`，使用 Android debug keystore 签名。正式发布需要使用发布密钥。
 
 Android 原生库按 16 KB ELF 页对齐方式链接，并静态链接 Skia 所需的 C++ 运行库。使用 Android NDK r30 或更新版本构建，可兼容采用 16 KB 内存页的 Android 设备。
 

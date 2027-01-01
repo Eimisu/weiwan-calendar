@@ -1,6 +1,7 @@
 use chrono::{DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, Timelike, Utc};
 use slint::{Model, ModelRc, VecModel};
 slint::include_modules!();
+mod appearance;
 pub mod glass;
 mod holidays;
 mod memos;
@@ -250,6 +251,8 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
     let date = NaiveDate::from_ymd_opt(y, m, day).unwrap();
     let wd =
         ["一", "二", "三", "四", "五", "六", "日"][date.weekday().num_days_from_monday() as usize];
+    let previous_year = ui.get_year();
+    ui.set_today_date(today.into());
     ui.set_year(y);
     ui.set_month(m as i32);
     ui.set_selected_date(format!("{}月{}日 · 星期{}", m, day, wd).into());
@@ -297,52 +300,95 @@ pub fn update_calendar(ui: &MainWindow, y: i32, m: u32, d: u32, today: NaiveDate
         .into(),
     );
     ui.set_days(ModelRc::new(VecModel::from(preview_days(y, m, day, today))));
-    sync::request(y, ui.as_weak());
+    if previous_year != 0 && previous_year != y {
+        sync::request(y, ui.as_weak());
+    }
 }
+
+impl From<NaiveDate> for CalendarDate {
+    fn from(date: NaiveDate) -> Self {
+        Self {
+            year: date.year(),
+            month: date.month() as i32,
+            day: date.day() as i32,
+        }
+    }
+}
+
+fn refresh_calendar(ui: &MainWindow, today: NaiveDate) {
+    update_calendar(
+        ui,
+        ui.get_year(),
+        ui.get_month() as u32,
+        selected_day(ui),
+        today,
+    );
+}
+
+// Midnight, a timezone change or resuming the app must not navigate away
+// from the date being viewed or discard the active memo draft.
+fn refresh_today(ui: &MainWindow, today: NaiveDate) {
+    if ui.get_today_date() != CalendarDate::from(today) {
+        refresh_calendar(ui, today);
+    }
+}
+
+fn schedule_date_check(ui: &MainWindow) {
+    let now = Local::now();
+    // Re-align to the next local minute even when a timer fired late.
+    let millis = (60 - now.second()) * 1000 - now.timestamp_subsec_millis().min(999);
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(millis.into()), move || {
+        if let Some(ui) = weak.upgrade() {
+            refresh_today(&ui, Local::now().date_naive());
+            schedule_date_check(&ui);
+        }
+    });
+}
+
+fn schedule_holidays(ui: &MainWindow, delay: std::time::Duration) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(delay, move || {
+        if let Some(ui) = weak.upgrade() {
+            let year = Local::now().year();
+            for year in [ui.get_year(), year, year + 1] {
+                sync::request(year, ui.as_weak());
+            }
+            schedule_holidays(&ui, std::time::Duration::from_secs(3600));
+        }
+    });
+}
+
 #[cfg(not(target_os = "android"))]
 pub fn run() -> Result<(), slint::PlatformError> {
     let root = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".weiwan-calendar"));
-    run_with_storage(root, "holidays")
+    run_with_storage(MainWindow::new()?, root, "holidays", false)
 }
 
 fn run_with_storage(
+    ui: MainWindow,
     root: Option<PathBuf>,
     holiday_cache: &str,
+    initial_wide: bool,
 ) -> Result<(), slint::PlatformError> {
-    let ui = MainWindow::new()?;
     if let Some(directory) = root {
         sync::initialize(directory.join(holiday_cache));
         memos::initialize(directory.join("memos"));
-        let appearance = directory.join("appearance");
-        ui.set_colorful(std::fs::read_to_string(&appearance).is_ok_and(|v| v == "color"));
-        ui.on_remember_style(move |colorful| {
-            let value = if colorful { "color" } else { "light" };
-            if std::fs::create_dir_all(&directory).is_ok() {
-                let _ = std::fs::write(&appearance, value);
-            }
-        });
+        appearance::install(&ui, &directory);
     }
     ui.on_clock_seconds(|| Local::now().num_seconds_from_midnight() as i32);
     let today = Local::now().date_naive();
     update_calendar(&ui, today.year(), today.month(), today.day(), today);
-    ui.on_glass(glass::render);
-    sync::request(today.year() + 1, ui.as_weak());
-    let refresh_timer = slint::Timer::default();
-    refresh_timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_secs(3600),
-        {
-            let weak = ui.as_weak();
-            move || {
-                if let Some(ui) = weak.upgrade() {
-                    let year = Local::now().year();
-                    for year in [ui.get_year(), year, year + 1] {
-                        sync::request(year, ui.as_weak());
-                    }
-                }
-            }
-        },
-    );
+    glass::install(&ui, initial_wide);
+    schedule_date_check(&ui);
+    ui.set_effects_ready(false);
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(160), move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_effects_ready(true);
+            schedule_holidays(&ui, std::time::Duration::ZERO);
+        }
+    });
     ui.on_change_month({
         let weak = ui.as_weak();
         move |delta| {
@@ -483,8 +529,25 @@ fn register_xiaomi_fonts() {
 pub fn android_main(app: slint::android::AndroidApp) {
     let directory = app.internal_data_path();
     register_xiaomi_fonts();
-    slint::android::init(app).expect("Android backend");
-    if let Err(e) = run_with_storage(directory, "holiday-cache") {
+    use slint::android::android_activity::{MainEvent, PollEvent};
+    let config = app.config();
+    let width = config.screen_width_dp().unwrap_or_default();
+    let wide = width >= 560 && width > config.screen_height_dp().unwrap_or_default();
+    let window = Rc::new(std::cell::OnceCell::<slint::Weak<MainWindow>>::new());
+    let focus_window = window.clone();
+    slint::android::init_with_event_listener(app, move |event| {
+        if matches!(event, PollEvent::Main(MainEvent::GainedFocus)) {
+            if let Some(ui) = focus_window.get().and_then(slint::Weak::upgrade) {
+                refresh_today(&ui, Local::now().date_naive());
+            }
+        }
+    })
+    .expect("Android backend");
+    let result = MainWindow::new().and_then(|ui| {
+        let _ = window.set(ui.as_weak());
+        run_with_storage(ui, directory, "holiday-cache", wide)
+    });
+    if let Err(e) = result {
         eprintln!("{e}")
     }
 }
@@ -531,6 +594,40 @@ mod tests {
         assert_eq!(reminder(17), "明天是春节假期第4天。");
         assert_eq!(reminder(22), "明天是春节假期最后一天。");
         assert!(reminder(23).is_empty());
+    }
+
+    #[test]
+    fn local_midnight_updates_today_without_moving_the_selection_or_losing_a_draft() {
+        use slint::platform::{software_renderer::MinimalSoftwareWindow, Platform, WindowAdapter};
+        struct TestPlatform;
+        impl Platform for TestPlatform {
+            fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+                Ok(MinimalSoftwareWindow::new(Default::default()))
+            }
+        }
+        slint::platform::set_platform(Box::new(TestPlatform)).unwrap();
+        let ui = MainWindow::new().unwrap();
+        let dec31 = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let jan1 = dec31 + Duration::days(1);
+        update_calendar(&ui, 2026, 12, 12, dec31);
+        assert!(ui.get_show_today_date());
+        assert_eq!(ui.get_today_date(), CalendarDate::from(dec31));
+        let marked = || ui.get_days().iter().find(|day| day.today).unwrap();
+        assert_eq!(marked().day, 31);
+        ui.set_memo_text("尚未保存".into());
+        ui.set_show_today_date(false);
+        refresh_today(&ui, jan1);
+        assert_eq!(ui.get_today_date(), CalendarDate::from(jan1));
+        assert_eq!((marked().day, marked().in_month), (1, false));
+        assert_eq!(
+            (ui.get_year(), ui.get_month(), selected_day(&ui)),
+            (2026, 12, 12)
+        );
+        assert_eq!(ui.get_memo_text(), "尚未保存");
+        assert!(!ui.get_show_today_date());
+        update_calendar(&ui, 2027, 2, 15, jan1);
+        assert_eq!(ui.get_today_date(), CalendarDate::from(jan1));
+        assert!(!ui.get_days().iter().any(|day| day.today));
     }
 
     #[test]

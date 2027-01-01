@@ -1,6 +1,6 @@
 [package]
 name = "weiwan-calendar"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 default-run = "weiwan-calendar"
 build = "build.rs"
@@ -21,6 +21,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "std", "renderer-software"] }
 
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+zune-jpeg = "0.5"
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -80,3 +81,11 @@ opt-level = "z"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Keep the per-pixel glass and JPEG loops optimized for throughput.
+[profile.release.package.weiwan-calendar]
+opt-level = 3
+strip = "symbols"
+
+[profile.release.package.zune-jpeg]
+opt-level = 3
